@@ -195,6 +195,7 @@ import {
   Euro,
   Boxes,
   PackageSearch,
+  BookOpen,
 } from "lucide-vue-next";
 
 // ─── What's new ───────────────────────────────────────────────────────────────
@@ -262,7 +263,7 @@ const PUBLIC_PATHS = ["/login", "/register"];
 const isPublicPage = computed(() => PUBLIC_PATHS.some((p) => pageContext.urlPathname.startsWith(p)));
 
 // Paths a plain "user" may open — i.e. the ones no role gets redirected away from.
-const ALLOWED_FOR_USER = ["/", "/orders/new", "/orders", "/reservations", "/automaten", "/settings"];
+const ALLOWED_FOR_USER = ["/", "/orders/new", "/orders", "/reservations", "/automaten", "/settings", "/knowledge"];
 
 function isAllowedForUser(path: string): boolean {
   return ALLOWED_FOR_USER.some((allowed) => path === allowed || (allowed !== "/" && path.startsWith(allowed)));
@@ -335,6 +336,7 @@ const allNav = [
   { label: "Create order", url: "/orders/new", icon: PlusCircle },
   { label: "Orders", url: "/orders", icon: ClipboardList },
   { label: "Reservaties", url: "/reservations", icon: Calendar },
+  { label: "Kennisbank", url: "/knowledge", icon: BookOpen },
   { label: "Sollicitaties", url: "/sollicitaties", icon: FileText },
   { label: "Suppliers", url: "/suppliers", icon: Truck },
   { label: "Uitgaven", url: "/analytics", icon: Euro },
@@ -352,7 +354,7 @@ const nav = computed(() => {
   if (role === "kassa") return [{ label: "Reservaties", url: "/reservations", icon: Calendar }];
 
   // Standard user: Home, Create order, Orders, Reservaties, Automaten
-  const allowedLabels = ["Home", "Create order", "Orders", "Reservaties", "Automaten"];
+  const allowedLabels = ["Home", "Create order", "Orders", "Reservaties", "Automaten", "Kennisbank"];
   return allNav.filter((item) => allowedLabels.includes(item.label));
 });
 

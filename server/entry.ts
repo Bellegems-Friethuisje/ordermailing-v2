@@ -12,6 +12,7 @@ import { reservationsRouter } from "./api/reservations";
 import { sollicitatiesRouter } from "./api/sollicitaties";
 import { printRouter } from "./api/print";
 import { inventoryRouter } from "./api/inventory";
+import { threadsRouter } from "./api/threads";
 
 sentryServerConfig();
 
@@ -59,6 +60,7 @@ function startApp() {
   app.route("/api/sollicitaties", sollicitatiesRouter);
   app.route("/api/print", printRouter);
   app.route("/api/inventory", inventoryRouter);
+  app.route("/api/threads", threadsRouter);
 
   apply(app, []);
 

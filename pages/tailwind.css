@@ -144,3 +144,91 @@
     }
   }
 }
+
+/* Rendered markdown (knowledge base threads) — no typography plugin installed,
+   so give the HTML that `marked` produces back its basic reading styles. */
+@layer components {
+  .markdown-body {
+    font-size: 0.9375rem;
+    line-height: 1.65;
+  }
+  .markdown-body > :first-child {
+    margin-top: 0;
+  }
+  .markdown-body h1,
+  .markdown-body h2,
+  .markdown-body h3 {
+    font-weight: 600;
+    margin-top: 1.5em;
+    margin-bottom: 0.5em;
+  }
+  .markdown-body h1 {
+    font-size: 1.5em;
+  }
+  .markdown-body h2 {
+    font-size: 1.25em;
+  }
+  .markdown-body h3 {
+    font-size: 1.1em;
+  }
+  .markdown-body p {
+    margin: 0.75em 0;
+  }
+  .markdown-body ul,
+  .markdown-body ol {
+    margin: 0.75em 0;
+    padding-left: 1.5em;
+  }
+  .markdown-body ul {
+    list-style: disc;
+  }
+  .markdown-body ol {
+    list-style: decimal;
+  }
+  .markdown-body li + li {
+    margin-top: 0.25em;
+  }
+  .markdown-body a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .markdown-body blockquote {
+    margin: 0.75em 0;
+    padding-left: 1em;
+    border-left: 3px solid var(--border);
+    color: var(--muted-foreground);
+  }
+  .markdown-body code {
+    background: var(--muted);
+    border-radius: 0.25rem;
+    padding: 0.15em 0.4em;
+    font-size: 0.875em;
+  }
+  .markdown-body pre {
+    background: var(--muted);
+    border-radius: var(--radius-md);
+    padding: 0.75em 1em;
+    overflow-x: auto;
+    margin: 0.75em 0;
+  }
+  .markdown-body pre code {
+    background: none;
+    padding: 0;
+  }
+  .markdown-body hr {
+    border-color: var(--border);
+    margin: 1.5em 0;
+  }
+  .markdown-body table {
+    border-collapse: collapse;
+    margin: 0.75em 0;
+    width: 100%;
+  }
+  .markdown-body th,
+  .markdown-body td {
+    border: 1px solid var(--border);
+    padding: 0.4em 0.6em;
+    text-align: left;
+  }
+}
