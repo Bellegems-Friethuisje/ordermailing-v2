@@ -26,6 +26,7 @@
     "firebase": "^12.10.0",
     "firebase-admin": "^13.7.0",
     "hono": "^4.12.3",
+    "html-to-image": "^1.11.13",
     "lucide-vue-next": "^0.577.0",
     "marked": "^18.1.1",
     "mp4-muxer": "^5.2.2",

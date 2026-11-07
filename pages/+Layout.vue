@@ -188,7 +188,7 @@ import {
   Home,
   ClipboardList,
   Film,
-  PenTool,
+  LayoutGrid,
   Calendar,
   Sparkles,
   FileText,
@@ -345,7 +345,7 @@ const allNav = [
   { label: "History", url: "/history", icon: History },
   { label: "Automaten", url: "/automaten", icon: Bot },
   { label: "Video Creator", url: "/video", icon: Film },
-  { label: "Design Editor", url: "/design", icon: PenTool },
+  { label: "Menubord", url: "/menuboard", icon: LayoutGrid },
 ];
 
 const nav = computed(() => {
