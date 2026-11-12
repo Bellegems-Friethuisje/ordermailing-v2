@@ -36,6 +36,28 @@
           <input v-model="board.accentColor" type="color" class="size-6 cursor-pointer rounded border-0 bg-transparent p-0" />
         </label>
 
+        <!-- Category text size -->
+        <div class="flex items-center gap-1 rounded-md border px-1 py-1 text-sm">
+          <span class="pl-1 text-muted-foreground">Tekst</span>
+          <button
+            type="button"
+            class="flex size-6 items-center justify-center rounded hover:bg-muted disabled:opacity-30"
+            :disabled="categoryBaseFontSize <= 11"
+            @click="categoryBaseFontSize = Math.max(11, categoryBaseFontSize - 1)"
+          >
+            <Minus class="size-3.5" />
+          </button>
+          <span class="w-5 text-center tabular-nums">{{ categoryBaseFontSize }}</span>
+          <button
+            type="button"
+            class="flex size-6 items-center justify-center rounded hover:bg-muted disabled:opacity-30"
+            :disabled="categoryBaseFontSize >= 22"
+            @click="categoryBaseFontSize = Math.min(22, categoryBaseFontSize + 1)"
+          >
+            <Plus class="size-3.5" />
+          </button>
+        </div>
+
         <Button variant="outline" :disabled="saving || loading" @click="save">
           <Save class="size-4" />
           {{ saving ? "Opslaan…" : "Opslaan" }}
@@ -83,20 +105,27 @@
           :style="{ width: '1920px', transform: `scale(${fitScale})`, transformOrigin: 'top center' }"
         >
           <!-- ─── Drinks area ───────────────────────────────────────────────────── -->
-          <div class="flex shrink-0 gap-3" style="width: 940px">
-            <div v-for="col in board.drinkColumns" :key="col.id" class="flex w-[180px] shrink-0 flex-col gap-3">
+          <!-- No fixed width here on purpose: each column below shrink-wraps to its
+               widest image, so the whole area is only as wide as the drinks need —
+               the category cards get whatever room that leaves instead of a fixed split. -->
+          <div class="flex shrink-0 items-start gap-3">
+            <div v-for="col in board.drinkColumns" :key="col.id" class="flex w-fit shrink-0 flex-col items-center gap-3">
               <draggable
                 v-model="col.items"
                 :group="drinksGroup"
                 item-key="id"
-                class="flex flex-col gap-3"
+                handle=".drink-drag-handle"
+                class="flex flex-col items-center"
+                :style="{ gap: drinkRowGap + 'px' }"
                 @change="markDirty"
               >
+                <!-- Width comes from the image(s) themselves (object-contain, height-capped,
+                     no max-width) — this is what makes the column "as wide as its widest image". -->
                 <template #item="{ element: item }">
-                  <div class="group/cell relative flex flex-col items-center">
+                  <div class="group/cell relative flex items-center justify-center" :style="{ height: drinkImageHeight + 'px' }">
                     <button
                       type="button"
-                      class="editor-chrome absolute -left-1 -top-1 z-10 rounded bg-background/90 p-0.5 opacity-0 shadow transition-opacity group-hover/cell:opacity-100"
+                      class="drink-drag-handle editor-chrome absolute -left-1 -top-1 z-10 cursor-grab rounded bg-background/90 p-0.5 opacity-0 shadow transition-opacity group-hover/cell:opacity-100"
                       title="Verslepen"
                     >
                       <GripVertical class="size-3.5 text-muted-foreground" />
@@ -112,7 +141,8 @@
 
                     <button
                       type="button"
-                      class="flex h-[100px] w-full items-center justify-center gap-0.5 rounded"
+                      class="flex items-center gap-0.5 rounded"
+                      :style="{ height: drinkImageHeight + 'px' }"
                       :title="item.label"
                       @click="openImageDialog(item)"
                     >
@@ -121,33 +151,49 @@
                         :key="i"
                         :src="src"
                         crossorigin="anonymous"
-                        class="max-h-[100px] max-w-[85px] object-contain"
+                        class="object-contain"
+                        :style="{ maxHeight: drinkImageHeight + 'px' }"
                         :alt="item.label"
                       />
                       <div
                         v-if="item.images.length === 0"
-                        class="editor-chrome flex h-full w-full items-center justify-center rounded border border-dashed text-muted-foreground"
+                        class="editor-chrome flex w-16 items-center justify-center rounded border border-dashed text-muted-foreground"
+                        :style="{ height: drinkImageHeight + 'px' }"
                       >
                         <ImageIcon class="size-5" />
                       </div>
                     </button>
 
-                    <!-- Always reserve this line's height, even without a volume, so every
-                         row across every column lines up — not just the ones that happen
-                         to share the same mix of volume/no-volume cells above them. -->
-                    <span class="h-4 text-xs font-semibold leading-tight">{{ item.volume }}</span>
-                    <input
-                      v-model="item.price"
-                      class="board-input w-16 text-center text-base font-bold"
-                      @input="markDirty"
-                    />
+                    <!-- Floating price badge, bottom-right of the image(s). Absolutely
+                         positioned as a sibling of the image button (not nested inside it —
+                         an <input> can't legally sit inside a <button>), so it's click-through
+                         everywhere except the price field itself. -->
+                    <div
+                      class="pointer-events-none absolute -bottom-1.5 -right-1.5 flex flex-col items-center justify-center rounded-full text-white shadow-md"
+                      :style="{ backgroundColor: board.accentColor, width: drinkBadgeSize + 'px', height: drinkBadgeSize + 'px' }"
+                    >
+                      <span
+                        v-if="item.volume"
+                        class="font-semibold leading-none"
+                        :style="{ fontSize: Math.round(drinkBadgeSize * 0.18) + 'px' }"
+                        >{{ item.volume }}</span
+                      >
+                      <input
+                        v-model="item.price"
+                        class="board-input pointer-events-auto border-0 bg-transparent p-0 text-center font-bold leading-none text-white"
+                        :style="{ width: drinkBadgeSize * 0.8 + 'px', fontSize: Math.round(drinkBadgeSize * 0.26) + 'px' }"
+                        @input="markDirty"
+                        @click.stop
+                        @mousedown.stop
+                      />
+                    </div>
                   </div>
                 </template>
               </draggable>
 
               <button
                 type="button"
-                class="editor-chrome flex items-center justify-center gap-1 rounded border border-dashed py-1.5 text-xs text-muted-foreground hover:bg-muted"
+                class="editor-chrome flex w-full items-center justify-center gap-1 rounded border border-dashed py-1.5 text-xs text-muted-foreground hover:bg-muted"
                 @click="addDrink(col)"
               >
                 <Plus class="size-3.5" /> Drankje
@@ -165,8 +211,21 @@
           </div>
 
           <!-- ─── Category area ─────────────────────────────────────────────────── -->
-          <div class="flex flex-1 gap-5">
-            <div v-for="col in board.categoryColumns" :key="col.id" class="flex flex-1 flex-col gap-3">
+          <!-- The area itself still spans to the board's right edge (flex-1), but the
+               columns sit together as one cluster, right-aligned (justify-end) — not
+               spread apart with justify-between — so Snacks lines up flush with the
+               edge and the leftover room is one gap before Broodjes, next to the
+               drinks, rather than spread out between every column. Each card keeps a
+               fixed, content-appropriate width instead of being stretched, so a
+               "Naam ... Prijs" row doesn't turn into a huge gap either. -->
+          <div class="flex flex-1 items-start gap-3">
+            <div class="flex flex-1 justify-end gap-5">
+            <div
+              v-for="col in board.categoryColumns"
+              :key="col.id"
+              class="flex shrink-0 flex-col gap-3"
+              :style="{ fontSize: categoryBaseFontSize + 'px', width: CATEGORY_CARD_WIDTH + 'px' }"
+            >
               <draggable
                 v-model="col.cards"
                 :group="categoryCardsGroup"
@@ -183,11 +242,11 @@
                     >
                       <input
                         v-model="card.title[language]"
-                        class="board-input flex-1 text-base font-bold text-white placeholder-white/70"
+                        class="board-input flex-1 text-[1.1em] font-bold text-white placeholder-white/70"
                         placeholder="Titel"
                         @input="markDirty"
                       />
-                      <span class="text-base font-bold text-white">€</span>
+                      <span class="text-[1.1em] font-bold text-white">€</span>
                       <button
                         type="button"
                         class="editor-chrome rounded p-0.5 text-white/80 opacity-0 hover:text-white group-hover/card:opacity-100"
@@ -208,7 +267,7 @@
                       @change="markDirty"
                     >
                       <template #item="{ element: item }">
-                        <div class="group/item flex items-center gap-1.5 py-[1px] text-sm leading-tight">
+                        <div class="group/item flex items-center gap-1.5 py-[1px] leading-tight">
                           <GripVertical
                             class="item-drag-handle editor-chrome size-3 shrink-0 cursor-grab text-muted-foreground opacity-0 group-hover/item:opacity-100"
                           />
@@ -220,7 +279,7 @@
                           />
                           <input
                             v-model="item.price"
-                            class="board-input w-14 shrink-0 text-right font-bold leading-tight"
+                            class="board-input w-[3.2em] shrink-0 text-right font-bold leading-tight"
                             @input="markDirty"
                           />
                           <button
@@ -252,6 +311,7 @@
               >
                 <Plus class="size-3.5" /> Kaart
               </button>
+            </div>
             </div>
 
             <button
@@ -320,7 +380,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import draggable from "vuedraggable";
 import { toPng, toJpeg } from "html-to-image";
-import { Plus, Trash2, X, GripVertical, Image as ImageIcon, Upload, Save, Download } from "lucide-vue-next";
+import { Plus, Minus, Trash2, X, GripVertical, Image as ImageIcon, Upload, Save, Download } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -398,6 +458,44 @@ const exportScale = ref(2);
 function markDirty() {
   dirty.value = true;
 }
+
+// ─── Category font sizing ───────────────────────────────────────────────────
+// One shared, user-adjustable size for every category column — no column is
+// ever allowed to run bigger than another. Whatever the fullest column (e.g. a
+// 47-row Snacks list) needs to fit is the ceiling for all of them; the global
+// fitScale safety net still shrinks everything together if that's set too high.
+const categoryBaseFontSize = ref(14);
+// Fixed per-card width (not flex-stretched) so "Naam ... Prijs" rows stay snug
+// instead of ballooning to fill an equal third of the leftover space. Scales
+// a little with the font-size control so longer names still have room to breathe.
+const CATEGORY_CARD_WIDTH = computed(() => Math.round(categoryBaseFontSize.value * 23));
+
+// ─── Drink row sizing ─────────────────────────────────────────────────────────
+// Columns are already as narrow as their widest image; let them use the full
+// available height too, same budget the category area fills — one shared image
+// height for every column (not per-column) so rows keep lining up, sized from
+// whichever column has the most rows to stack. The images themselves are sized
+// a notch below "fills the height on its own" (DRINK_SIZE_SCALE) — the gap
+// between rows then expands to soak up exactly that difference, so the area as
+// a whole still reaches the bottom of the frame instead of stopping short.
+const DRINK_AREA_HEIGHT = 1016; // contentRef's 1080px frame minus its p-8 padding
+const DRINK_ROW_GAP_MIN = 24; // floor for the gap — never tighter than this
+const DRINK_SIZE_SCALE = 0.88; // a tad smaller than "fills the full height" on its own
+
+const drinkImageHeight = computed(() => {
+  const maxRows = Math.max(1, ...board.value.drinkColumns.map((c) => c.items.length));
+  const raw = ((DRINK_AREA_HEIGHT - (maxRows - 1) * DRINK_ROW_GAP_MIN) / maxRows) * DRINK_SIZE_SCALE;
+  return Math.round(Math.min(220, Math.max(70, raw)));
+});
+
+const drinkRowGap = computed(() => {
+  const maxRows = Math.max(1, ...board.value.drinkColumns.map((c) => c.items.length));
+  if (maxRows <= 1) return DRINK_ROW_GAP_MIN;
+  const leftover = DRINK_AREA_HEIGHT - maxRows * drinkImageHeight.value;
+  return Math.round(Math.max(DRINK_ROW_GAP_MIN, leftover / (maxRows - 1)));
+});
+
+const drinkBadgeSize = computed(() => Math.round(Math.min(48, Math.max(28, drinkImageHeight.value * 0.3))));
 
 async function fetchBoard() {
   loading.value = true;
