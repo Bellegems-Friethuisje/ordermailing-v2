@@ -675,6 +675,11 @@ async function doExport() {
     const avcLevel = area <= 921_600 ? "1f" : area <= 2_097_152 ? "28" : "33";
     const avcCodec = `avc1.6400${avcLevel}`; // High Profile + computed level
 
+    // A flat 8 Mbps was tuned for 1080p — at 4K (4x the pixels) it under-encodes
+    // badly, and more importantly bitrate has no bearing on the actual crash
+    // below. Scale it with pixel area instead so quality stays roughly constant.
+    const bitrate = Math.round(8_000_000 * Math.max(1, area / 2_073_600));
+
     let encodeError: unknown = null;
     const encoder = new VideoEncoder({
       output: (chunk, meta) => muxer.addVideoChunk(chunk, meta!),
@@ -682,7 +687,34 @@ async function doExport() {
         encodeError = e;
       },
     });
-    encoder.configure({ codec: avcCodec, width, height, bitrate: 8_000_000, framerate: fps });
+    encoder.configure({
+      codec: avcCodec,
+      width,
+      height,
+      bitrate,
+      framerate: fps,
+      hardwareAcceleration: "prefer-hardware",
+    });
+
+    // ── Backpressure ──────────────────────────────────────────────────────────
+    // The loop below draws and encodes frames far faster than the encoder can
+    // actually process 4K ones. `encode()` returns immediately and just queues
+    // the frame, so with nothing to slow the producer down, raw 4K frames (~32MB
+    // each) pile up uncounted until the tab runs out of memory — which reads as
+    // "hangs or crashes" and happens to not show up at ≤1080p because the codec
+    // keeps pace there. Cap how far the queue is allowed to grow, same as
+    // Chrome's own WebCodecs samples do.
+    async function waitForEncoderQueue() {
+      while (encoder.encodeQueueSize > 2 && !encodeError) {
+        await new Promise<void>((resolve) => {
+          encoder.addEventListener("dequeue", () => resolve(), { once: true });
+          // Fallback poll — if the codec wedges after an error and never fires
+          // another `dequeue`, don't leave the export hung forever with no way
+          // to cancel; the encodeError check above will then throw.
+          setTimeout(resolve, 500);
+        });
+      }
+    }
 
     const bitmapCache = new Map<string, ImageBitmap | null>();
     for (const { screen } of sequence) {
@@ -711,11 +743,15 @@ async function doExport() {
         if (bitmap) {
           applyImageFit(ctx, bitmap, width, height, screen.fit ?? "contain", screen.offsetX ?? 0, screen.offsetY ?? 0);
         }
+        await waitForEncoderQueue();
+        if (encodeError) throw encodeError;
         const frame = new VideoFrame(offscreen, { timestamp: timeUs, duration: frameDurUs });
         encoder.encode(frame, { keyFrame: i === 0 });
         frame.close();
         timeUs += frameDurUs;
         exportProgress.value = Math.round((++encodedFrames / totalFrames) * 92);
+        // Still yield periodically even when the queue never backs up (small/fast
+        // resolutions), so the progress bar actually paints.
         if (encodedFrames % 15 === 0) await new Promise((r) => setTimeout(r, 0));
       }
     }
