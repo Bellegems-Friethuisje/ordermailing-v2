@@ -30,6 +30,12 @@
           </button>
         </div>
 
+        <!-- Drinks toggle -->
+        <label class="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm">
+          <input v-model="showDrinks" type="checkbox" class="size-4 cursor-pointer" />
+          <span>Dranken</span>
+        </label>
+
         <!-- Accent color -->
         <label class="flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm">
           <span class="text-muted-foreground">Kleur</span>
@@ -91,24 +97,29 @@
     <!-- ─── Board ────────────────────────────────────────────────────────────── -->
     <div v-if="loading" class="flex h-64 items-center justify-center text-sm text-muted-foreground">Laden…</div>
 
-    <div v-else class="overflow-x-auto rounded-lg border bg-muted/20 p-6">
+    <div v-else ref="previewRef" class="rounded-lg border bg-muted/20 p-6">
+      <!-- The editor preview is only a visual scale of the fixed 1920x1080 frame, so the whole board
+           fits the page width without horizontal scrolling. The transform lives on wrappers, never on
+           boardRef itself, so the export still captures the frame at its real size. -->
+      <div :style="{ width: 1920 * previewScale + 'px', height: 1080 * previewScale + 'px' }">
+      <div :style="{ width: '1920px', height: '1080px', transform: `scale(${previewScale})`, transformOrigin: 'top left' }">
       <!-- Fixed 16:9 export frame — content inside is uniformly scaled down to fit when it overflows. -->
       <div
         ref="boardRef"
-        class="menuboard-export relative flex items-start justify-center overflow-hidden bg-white"
+        class="menuboard-export relative flex items-start justify-start overflow-hidden bg-white"
         :class="{ 'is-exporting': exporting }"
         style="width: 1920px; height: 1080px"
       >
         <div
           ref="contentRef"
           class="flex shrink-0 gap-8 p-8"
-          :style="{ width: '1920px', transform: `scale(${fitScale})`, transformOrigin: 'top center' }"
+          :style="{ width: 1920 / fitScale + 'px', transform: `scale(${fitScale})`, transformOrigin: 'top left' }"
         >
           <!-- ─── Drinks area ───────────────────────────────────────────────────── -->
           <!-- No fixed width here on purpose: each column below shrink-wraps to its
                widest image, so the whole area is only as wide as the drinks need —
                the category cards get whatever room that leaves instead of a fixed split. -->
-          <div class="flex shrink-0 items-start gap-3">
+          <div v-if="showDrinks" ref="drinksRef" class="relative flex shrink-0 items-start gap-3">
             <div v-for="col in board.drinkColumns" :key="col.id" class="flex w-fit shrink-0 flex-col items-center gap-3">
               <draggable
                 v-model="col.items"
@@ -198,11 +209,20 @@
               >
                 <Plus class="size-3.5" /> Drankje
               </button>
+
+              <button
+                v-if="col.items.length === 0"
+                type="button"
+                class="editor-chrome flex w-full items-center justify-center gap-1 rounded border border-dashed border-destructive/40 py-1.5 text-xs text-destructive hover:bg-destructive/5"
+                @click="removeDrinkColumn(col.id)"
+              >
+                <Trash2 class="size-3.5" /> Lege kolom verwijderen
+              </button>
             </div>
 
             <button
               type="button"
-              class="editor-chrome flex w-10 shrink-0 flex-col items-center justify-center gap-1 self-stretch rounded border border-dashed text-muted-foreground hover:bg-muted"
+              class="editor-chrome absolute inset-y-0 left-full ml-1 flex w-6 flex-col items-center justify-center gap-1 rounded border border-dashed text-muted-foreground hover:bg-muted"
               title="Kolom toevoegen"
               @click="addDrinkColumn"
             >
@@ -218,7 +238,7 @@
                drinks, rather than spread out between every column. Each card keeps a
                fixed, content-appropriate width instead of being stretched, so a
                "Naam ... Prijs" row doesn't turn into a huge gap either. -->
-          <div class="flex flex-1 items-start gap-3">
+          <div class="relative flex flex-1 items-start gap-3">
             <div class="flex flex-1 justify-end gap-5">
             <div
               v-for="col in board.categoryColumns"
@@ -234,8 +254,18 @@
                 class="flex flex-col gap-3"
                 @change="markDirty"
               >
-                <template #item="{ element: card }">
+                <template #item="{ element: card, index: cardIndex }">
                   <div class="group/card relative rounded-md border">
+                    <!-- Join with the card below (same column only). Floats in the gap between cards. -->
+                    <button
+                      v-if="cardIndex < col.cards.length - 1"
+                      type="button"
+                      class="editor-chrome absolute -bottom-[10px] right-2 z-10 flex items-center gap-1 rounded-full border border-primary/40 bg-background px-2.5 py-[3px] text-xs font-medium text-foreground shadow-sm hover:bg-muted"
+                      title="Samenvoegen met de kaart hieronder"
+                      @click="joinCardWithNext(col, card.id)"
+                    >
+                      <Merge class="size-3.5" /> Samenvoegen met kaart hieronder
+                    </button>
                     <div
                       class="card-drag-handle flex cursor-grab items-center justify-between gap-2 rounded-t-md px-3 py-1.5"
                       :style="{ backgroundColor: board.accentColor }"
@@ -284,6 +314,14 @@
                           />
                           <button
                             type="button"
+                            class="editor-chrome shrink-0 text-muted-foreground opacity-0 hover:text-foreground group-hover/item:opacity-100"
+                            title="Kolom hier splitsen"
+                            @click="splitColumnAt(col, card, item.id)"
+                          >
+                            <Scissors class="size-3" />
+                          </button>
+                          <button
+                            type="button"
                             class="editor-chrome shrink-0 text-muted-foreground opacity-0 hover:text-destructive group-hover/item:opacity-100"
                             @click="removeItem(card, item.id)"
                           >
@@ -311,12 +349,21 @@
               >
                 <Plus class="size-3.5" /> Kaart
               </button>
+
+              <button
+                v-if="col.cards.length === 0"
+                type="button"
+                class="editor-chrome flex items-center justify-center gap-1 rounded border border-dashed border-destructive/40 py-2 text-xs text-destructive hover:bg-destructive/5"
+                @click="removeCategoryColumn(col.id)"
+              >
+                <Trash2 class="size-3.5" /> Lege kolom verwijderen
+              </button>
             </div>
             </div>
 
             <button
               type="button"
-              class="editor-chrome flex w-10 shrink-0 flex-col items-center justify-center gap-1 self-stretch rounded border border-dashed text-muted-foreground hover:bg-muted"
+              class="editor-chrome absolute inset-y-0 left-full ml-1 flex w-6 flex-col items-center justify-center gap-1 rounded border border-dashed text-muted-foreground hover:bg-muted"
               title="Kolom toevoegen"
               @click="addCategoryColumn"
             >
@@ -324,6 +371,8 @@
             </button>
           </div>
         </div>
+      </div>
+      </div>
       </div>
     </div>
 
@@ -377,10 +426,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import draggable from "vuedraggable";
 import { toPng, toJpeg } from "html-to-image";
-import { Plus, Minus, Trash2, X, GripVertical, Image as ImageIcon, Upload, Save, Download } from "lucide-vue-next";
+import { Plus, Minus, Trash2, X, Scissors, Merge, GripVertical, Image as ImageIcon, Upload, Save, Download } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -454,6 +503,21 @@ const error = ref("");
 const dirty = ref(false);
 const exportFormat = ref<"png" | "jpeg">("png");
 const exportScale = ref(2);
+const showDrinks = ref(true);
+onMounted(() => {
+  try {
+    if (localStorage.getItem("menuboard.showDrinks") === "0") showDrinks.value = false;
+  } catch {
+    /* ignore */
+  }
+});
+watch(showDrinks, (v) => {
+  try {
+    localStorage.setItem("menuboard.showDrinks", v ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+});
 
 function markDirty() {
   dirty.value = true;
@@ -571,6 +635,20 @@ function addCategoryColumn() {
   markDirty();
 }
 
+function removeCategoryColumn(colId: string) {
+  const col = board.value.categoryColumns.find((c) => c.id === colId);
+  if (!col || col.cards.length > 0) return;
+  board.value.categoryColumns = board.value.categoryColumns.filter((c) => c.id !== colId);
+  markDirty();
+}
+
+function removeDrinkColumn(colId: string) {
+  const col = board.value.drinkColumns.find((c) => c.id === colId);
+  if (!col || col.items.length > 0) return;
+  board.value.drinkColumns = board.value.drinkColumns.filter((c) => c.id !== colId);
+  markDirty();
+}
+
 function addCard(col: CategoryColumn) {
   col.cards.push({ id: uid(), title: { nl: "Nieuwe categorie", fr: "Nouvelle catégorie" }, items: [] });
   markDirty();
@@ -585,6 +663,37 @@ function removeCard(col: CategoryColumn, cardId: string) {
 
 function addItem(card: CategoryCard) {
   card.items.push({ id: uid(), name: { nl: "Nieuw item", fr: "Nouvel article" }, price: "0,00" });
+  markDirty();
+}
+
+// Split a long column at an item: that item and everything after it (plus any cards
+// below in the same column) move to a new column directly to the right. The new
+// card repeats the title so the continuation reads as the same category.
+function splitColumnAt(col: CategoryColumn, card: CategoryCard, itemId: string) {
+  const idx = card.items.findIndex((i) => i.id === itemId);
+  const cardIdx = col.cards.findIndex((c) => c.id === card.id);
+  const colIdx = board.value.categoryColumns.findIndex((c) => c.id === col.id);
+  if (idx < 0 || cardIdx < 0 || colIdx < 0) return;
+  const moved = card.items.splice(idx);
+  const below = col.cards.splice(cardIdx + 1);
+  const newCards: CategoryCard[] = [];
+  if (moved.length > 0) newCards.push({ id: uid(), title: { ...card.title }, items: moved });
+  newCards.push(...below);
+  if (card.items.length === 0 && newCards.length > 0) {
+    // Cut above the first item: the whole card moves, don't leave an empty one behind.
+    col.cards.splice(cardIdx, 1);
+  }
+  board.value.categoryColumns.splice(colIdx + 1, 0, { id: uid(), cards: newCards });
+  markDirty();
+}
+
+// Join a card with the one directly below it (same column): the lower card's items
+// are appended to this card, which keeps its own title, and the lower card is removed.
+function joinCardWithNext(col: CategoryColumn, cardId: string) {
+  const i = col.cards.findIndex((c) => c.id === cardId);
+  if (i < 0 || i >= col.cards.length - 1) return;
+  const [next] = col.cards.splice(i + 1, 1);
+  col.cards[i].items.push(...next.items);
   markDirty();
 }
 
@@ -650,23 +759,84 @@ const FRAME_HEIGHT = 1080;
 const contentRef = ref<HTMLElement | null>(null);
 const fitScale = ref(1);
 let resizeObserver: ResizeObserver | null = null;
+let observed = false;
 
+const drinksRef = ref<HTMLElement | null>(null);
+// ─── Editor preview scale ─────────────────────────────────────────────────────
+const previewRef = ref<HTMLElement | null>(null);
+const previewScale = ref(1);
+let previewObserver: ResizeObserver | null = null;
+let previewObservedEl: HTMLElement | null = null;
+
+function recomputePreviewScale() {
+  const el = previewRef.value;
+  if (!el) return;
+  const cs = getComputedStyle(el);
+  const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  previewScale.value = Math.max(0.2, Math.min(1, inner / FRAME_WIDTH));
+}
+
+function attachPreviewObserver() {
+  if (!previewRef.value || previewObservedEl === previewRef.value) return;
+  previewObserver?.disconnect();
+  previewObserver = new ResizeObserver(recomputePreviewScale);
+  previewObserver.observe(previewRef.value);
+  previewObservedEl = previewRef.value;
+  recomputePreviewScale();
+}
+
+const FIT_MAX_SCALE = 3;
+const CONTENT_PADDING = 64; // p-8 on both sides
+const AREA_GAP = 32; // gap-8 between drinks and categories
+const CATEGORY_COLUMN_GAP = 20; // gap-5
+
+// Scale the board up/down so the content fills the 16:9 frame as much as possible.
+// Both dimensions are intrinsic (fixed card widths, natural height), so this has no
+// feedback loop with the width we then lay the content out at (1920 / scale).
 function recomputeFitScale() {
   const el = contentRef.value;
   if (!el) return;
-  // A couple of px of slack so sub-pixel rounding during rasterization never
-  // clips a header row — a visually-lossless safety margin, not a real crop.
-  fitScale.value = Math.min(1, (FRAME_HEIGHT - 4) / el.offsetHeight, (FRAME_WIDTH - 4) / el.offsetWidth);
+  const cols = board.value.categoryColumns.length;
+  const catWidth = cols > 0 ? cols * CATEGORY_CARD_WIDTH.value + (cols - 1) * CATEGORY_COLUMN_GAP : 0;
+  const drinksWidth = showDrinks.value && drinksRef.value ? drinksRef.value.offsetWidth : 0;
+  const naturalWidth =
+    CONTENT_PADDING + drinksWidth + (drinksWidth > 0 && catWidth > 0 ? AREA_GAP : 0) + catWidth;
+  // A couple of px of slack so sub-pixel rounding never clips a header row.
+  const byHeight = (FRAME_HEIGHT - 4) / el.offsetHeight;
+  const byWidth = naturalWidth > CONTENT_PADDING ? (FRAME_WIDTH - 4) / naturalWidth : Infinity;
+  fitScale.value = Math.min(FIT_MAX_SCALE, byHeight, byWidth);
 }
 
+watch(
+  () => [
+    board.value.categoryColumns.length,
+    board.value.drinkColumns.length,
+    categoryBaseFontSize.value,
+    showDrinks.value,
+    loading.value,
+  ],
+  () =>
+    nextTick(() => {
+      if (contentRef.value && !observed) {
+        resizeObserver = new ResizeObserver(recomputeFitScale);
+        resizeObserver.observe(contentRef.value);
+        observed = true;
+      }
+      recomputeFitScale();
+      attachPreviewObserver();
+    }),
+);
+
 onMounted(() => {
-  if (!contentRef.value) return;
+  if (!contentRef.value || observed) return;
   resizeObserver = new ResizeObserver(recomputeFitScale);
   resizeObserver.observe(contentRef.value);
+  observed = true;
 });
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
+  previewObserver?.disconnect();
 });
 
 // ─── Export ───────────────────────────────────────────────────────────────────
