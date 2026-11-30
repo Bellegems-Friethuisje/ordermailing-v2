@@ -14,6 +14,9 @@ import { printRouter } from "./api/print";
 import { inventoryRouter } from "./api/inventory";
 import { threadsRouter } from "./api/threads";
 import { menuboardRouter } from "./api/menuboard";
+import { actueelRouter } from "./api/actueel";
+import { actueelPublicRouter } from "./api/actueelPublic";
+import { cronRouter } from "./api/cron";
 
 sentryServerConfig();
 
@@ -63,6 +66,9 @@ function startApp() {
   app.route("/api/inventory", inventoryRouter);
   app.route("/api/threads", threadsRouter);
   app.route("/api/menuboard", menuboardRouter);
+  app.route("/api/actueel", actueelRouter);
+  app.route("/api/public/actueel", actueelPublicRouter);
+  app.route("/api/cron", cronRouter);
 
   apply(app, []);
 

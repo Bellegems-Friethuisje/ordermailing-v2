@@ -189,6 +189,7 @@ import {
   ClipboardList,
   Film,
   LayoutGrid,
+  Newspaper,
   Calendar,
   Sparkles,
   FileText,
@@ -346,6 +347,7 @@ const allNav = [
   { label: "Automaten", url: "/automaten", icon: Bot },
   { label: "Video Creator", url: "/video", icon: Film },
   { label: "Menubord", url: "/menuboard", icon: LayoutGrid },
+  { label: "Actueel", url: "/actueel", icon: Newspaper },
 ];
 
 const nav = computed(() => {
