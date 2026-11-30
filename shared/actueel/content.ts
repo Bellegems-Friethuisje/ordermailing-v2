@@ -52,6 +52,9 @@ export interface ImageValue {
   height: number;
 }
 
+// Not structuredClone: it throws on Vue's reactive proxies, which the editor passes in.
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
 export function slugify(value: string): string {
   return value
     .normalize("NFD")
@@ -284,7 +287,7 @@ export function postSegments(post: Pick<Post, "nl" | "cover" | "blocks">): Array
     { key: "post.seoDescription", source: post.nl.seoDescription, label: "SEO-beschrijving" },
     { key: "post.coverAlt", source: post.cover?.alt ?? "", label: "Beschrijving omslagfoto" },
   ].filter((s) => s.source.trim());
-  return [...head, ...segmentsOf(structuredClone(post.blocks))];
+  return [...head, ...segmentsOf(clone(post.blocks))];
 }
 
 export function translationState(post: Pick<Post, "nl" | "cover" | "blocks">, fr: Translation | null) {
@@ -302,7 +305,7 @@ export function numbersDiffer(source: string, translated: string): boolean {
 
 /** Dutch layout with French strings laid over it. */
 export function localize(post: Post, lang: "nl" | "fr") {
-  const blocks = structuredClone(post.blocks);
+  const blocks = clone(post.blocks);
   const cover = post.cover ? { ...post.cover } : null;
   if (lang === "nl" || !post.fr) return { ...post.nl, cover, blocks };
   const { texts } = post.fr;
