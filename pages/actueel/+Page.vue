@@ -84,7 +84,7 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    if (tab.value === "posts") posts.value = (await api("/")).posts;
+    if (tab.value === "posts") posts.value = (await api("")).posts;
     if (tab.value === "entries") entries.value = (await api("/data/entries")).entries;
     if (tab.value === "subscribers") subscribers.value = (await api("/data/subscribers")).subscribers;
   } catch (err: any) {
@@ -99,7 +99,7 @@ watch(tab, load);
 async function create(template: (typeof TEMPLATES)[number]) {
   creating.value = true;
   try {
-    const { id } = await api<{ id: string }>("/", "POST", { blocks: template.blocks.map(createBlock), noindex: template.noindex });
+    const { id } = await api<{ id: string }>("", "POST", { blocks: template.blocks.map(createBlock), noindex: template.noindex });
     window.location.href = `/actueel/${id}`;
   } catch (err: any) {
     error.value = err.message;

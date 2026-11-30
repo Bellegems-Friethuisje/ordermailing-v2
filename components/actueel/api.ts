@@ -2,6 +2,7 @@ import { apiFetch } from "@/lib/apiFetch";
 
 export const WEBSITE_URL: string = (import.meta.env.PUBLIC_ENV__WEBSITE_URL as string) || "https://www.bellegemsfriethuisje.be";
 
+/** `path` is "" or starts with "/". Never end in a slash: that request misses the route and gets redirected to http. */
 export async function api<T = any>(path: string, method = "GET", body?: unknown): Promise<T> {
   const res = await apiFetch(`/api/actueel${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body) }) });
   if (!res.ok) throw new Error((await res.text()) || `Fout ${res.status}`);
