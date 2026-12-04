@@ -30,7 +30,8 @@ async function load(days: number) {
       { metrics: ["screenPageViews", "activeUsers", "sessions", "userEngagementDuration"] },
       { dimensions: ["date"], metrics: ["screenPageViews", "activeUsers"], limit: 400 },
       { dimensions: ["pagePath"], metrics: ["screenPageViews", "activeUsers", "userEngagementDuration"], orderBy: "screenPageViews", limit: 100 },
-      { dimensions: ["eventName"], metrics: ["eventCount"], orderBy: "eventCount", limit: 50 },
+      // Actions taken on a shared list (joining, adding) still say something.
+      { dimensions: ["eventName"], metrics: ["eventCount"], orderBy: "eventCount", limit: 50, includeOrderLists: true },
     ]),
     runReports(days, [
       { dimensions: ["sessionDefaultChannelGroup"], metrics: ["sessions"], orderBy: "sessions", limit: 10 },

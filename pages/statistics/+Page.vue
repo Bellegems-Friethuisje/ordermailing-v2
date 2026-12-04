@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-end gap-3">
       <div class="flex flex-1 flex-col gap-1">
         <h1 class="text-2xl font-bold tracking-tight">Statistieken</h1>
-        <p class="text-sm text-muted-foreground">Bezoek aan de website, volgens Google Analytics. Alleen bezoekers die cookies accepteren worden geteld.</p>
+        <p class="text-sm text-muted-foreground">Bezoek aan de website, volgens Google Analytics. Alleen bezoekers die cookies accepteren worden geteld. Gedeelde bestellijsten (/bestelling/…) tellen niet mee als pagina.</p>
       </div>
       <div class="flex gap-1 rounded-md border p-1">
         <button v-for="d in [7, 28, 90]" :key="d" :class="['rounded px-3 py-1 text-sm', days === d ? 'bg-foreground text-background' : 'hover:bg-muted']" @click="days = d">{{ d }} dagen</button>

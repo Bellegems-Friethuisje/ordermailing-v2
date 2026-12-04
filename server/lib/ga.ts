@@ -9,6 +9,10 @@ export const propertyId = () => (process.env.GA_PROPERTY_ID ?? "").trim().replac
 // limited to the public website's host names.
 const WEBSITE_HOSTS = ["www.bellegemsfriethuisje.be", "bellegemsfriethuisje.be"];
 
+const websiteOnly = { filter: { fieldName: "hostName", inListFilter: { values: WEBSITE_HOSTS } } };
+// Every shared order list has its own /bestelling/<id> address, which floods the figures.
+const noOrderLists = { notExpression: { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/bestelling/" } } } };
+
 let token: { value: string; expires: number } | null = null;
 
 async function accessToken(): Promise<string> {
@@ -50,6 +54,8 @@ export interface ReportRequest {
   metrics: string[];
   orderBy?: string;
   limit?: number;
+  /** Count what happens on shared order lists too. */
+  includeOrderLists?: boolean;
 }
 
 export interface Row {
@@ -67,7 +73,7 @@ export async function runReports(days: number, requests: ReportRequest[]): Promi
         dateRanges: [{ startDate: `${days - 1}daysAgo`, endDate: "today" }],
         dimensions: r.dimensions?.map((name) => ({ name })),
         metrics: r.metrics.map((name) => ({ name })),
-        dimensionFilter: { filter: { fieldName: "hostName", inListFilter: { values: WEBSITE_HOSTS } } },
+        dimensionFilter: r.includeOrderLists ? websiteOnly : { andGroup: { expressions: [websiteOnly, noOrderLists] } },
         ...(r.orderBy && { orderBys: [{ metric: { metricName: r.orderBy }, desc: true }] }),
         limit: r.limit ?? 100,
       })),
