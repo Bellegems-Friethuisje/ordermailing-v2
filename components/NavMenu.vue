@@ -65,17 +65,22 @@ const GROUPS: Array<{ label: string; icon: Component; urls: string[] }> = [
   { label: "Media", icon: Film, urls: ["/video", "/menuboard"] },
 ];
 
-/** `items` is already filtered by role; grouping never adds or removes access. */
-const props = defineProps<{ items: Item[] }>();
+/**
+ * `items` is already filtered by role; grouping never adds or removes access.
+ * `hidden` pages have their own button elsewhere, but still count for highlighting,
+ * so being on /orders/new does not light up /orders.
+ */
+const props = defineProps<{ items: Item[]; hidden?: string[] }>();
+const shown = computed(() => props.items.filter((i) => !props.hidden?.includes(i.url)));
 
 const entries = computed<Entry[]>(() => {
   const done = new Set<string>();
   const out: Entry[] = [];
-  for (const item of props.items) {
+  for (const item of shown.value) {
     if (done.has(item.url)) continue;
     const group = GROUPS.find((g) => g.urls.includes(item.url));
     const children = group
-      ? group.urls.map((url) => props.items.find((i) => i.url === url)).filter((i): i is Item => !!i)
+      ? group.urls.map((url) => shown.value.find((i) => i.url === url)).filter((i): i is Item => !!i)
       : [];
     // A group with a single visible page would only add a click.
     if (!group || children.length < 2) {

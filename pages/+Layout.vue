@@ -30,10 +30,25 @@
       </SidebarHeader>
 
       <SidebarContent>
+        <!-- The most used action, reachable without opening a section. -->
+        <SidebarGroup v-if="canCreateOrder" class="pb-0">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip="Create Order" as-child
+                class="justify-center bg-sidebar-primary font-medium text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground active:bg-sidebar-primary/80 active:text-sidebar-primary-foreground">
+                <a href="/orders/new">
+                  <PlusCircle />
+                  <span class="group-data-[collapsible=icon]:hidden">Create Order</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
+
         <SidebarGroup>
           <SidebarGroupLabel>Algemeen</SidebarGroupLabel>
           <SidebarGroupContent>
-            <NavMenu :items="nav" />
+            <NavMenu :items="nav" :hidden="['/orders/new']" />
           </SidebarGroupContent>
         </SidebarGroup>
 
@@ -344,6 +359,8 @@ const nav = computed(() => {
   const allowedLabels = ["Home", "Create order", "Orders", "Reservaties", "Automaten", "Kennisbank"];
   return allNav.filter((item) => allowedLabels.includes(item.label));
 });
+
+const canCreateOrder = computed(() => nav.value.some((item) => item.url === "/orders/new"));
 
 const beheerNav = computed(() => {
   if (userRole.value?.toLowerCase() === "admin") return [{ label: "Users", url: "/users", icon: Users }];
