@@ -56,6 +56,14 @@ export interface ReportRequest {
   limit?: number;
   /** Count what happens on shared order lists too. */
   includeOrderLists?: boolean;
+  /** Only this page (exact path). */
+  path?: string;
+}
+function filterFor(r: ReportRequest) {
+  const expressions: object[] = [websiteOnly];
+  if (!r.includeOrderLists) expressions.push(noOrderLists);
+  if (r.path) expressions.push({ filter: { fieldName: "pagePath", stringFilter: { matchType: "EXACT", value: r.path, caseSensitive: true } } });
+  return expressions.length === 1 ? expressions[0] : { andGroup: { expressions } };
 }
 
 export interface Row {
@@ -73,7 +81,7 @@ export async function runReports(days: number, requests: ReportRequest[]): Promi
         dateRanges: [{ startDate: `${days - 1}daysAgo`, endDate: "today" }],
         dimensions: r.dimensions?.map((name) => ({ name })),
         metrics: r.metrics.map((name) => ({ name })),
-        dimensionFilter: r.includeOrderLists ? websiteOnly : { andGroup: { expressions: [websiteOnly, noOrderLists] } },
+        dimensionFilter: filterFor(r),
         ...(r.orderBy && { orderBys: [{ metric: { metricName: r.orderBy }, desc: true }] }),
         limit: r.limit ?? 100,
       })),

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { adminAuth } from "../firebase-admin";
 import { requireAdmin } from "../lib/roles";
-import { GaError, propertyId, runReports, serviceAccountEmail } from "../lib/ga";
+import { GaError, propertyId, runReports, serviceAccountEmail, type Row } from "../lib/ga";
 
 const statistics = new Hono<{ Variables: { uid: string } }>();
 
@@ -21,13 +21,60 @@ statistics.use("*", async (c, next) => {
 });
 
 // Google limits how often reports may be requested.
-const cache = new Map<number, { at: number; data: unknown }>();
+const cache = new Map<string, { at: number; data: unknown }>();
 const CACHE_MS = 5 * 60 * 1000;
+
+const TOTALS = ["screenPageViews", "activeUsers", "sessions", "userEngagementDuration"];
+
+// Days without visitors are missing from Google's answer.
+function dailySeries(days: number, rows: Row[]) {
+  const byDay = new Map(rows.map((r) => [r.dimensions[0], r.metrics]));
+  return Array.from({ length: days }, (_, i) => {
+    const date = new Date(Date.now() - (days - 1 - i) * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" });
+    const [views = 0, users = 0] = byDay.get(date.replaceAll("-", "")) ?? [];
+    return { date, views, users };
+  });
+}
+
+function totalsOf(rows: Row[]) {
+  const [views = 0, users = 0, sessions = 0, engagement = 0] = rows[0]?.metrics ?? [];
+  return { views, users, sessions, secondsPerUser: users ? engagement / users : 0 };
+}
+
+const named = (rows: Row[]) =>
+  rows.filter((r) => r.dimensions[0] && r.dimensions[0] !== "(not set)").map((r) => ({ name: r.dimensions[0], count: r.metrics[0] }));
+
+/** The details of one page. */
+async function loadPage(days: number, path: string) {
+  const [[totals, daily], [events, links, referrers, sources, devices]] = await Promise.all([
+    runReports(days, [
+      { metrics: TOTALS, path },
+      { dimensions: ["date"], metrics: ["screenPageViews", "activeUsers"], limit: 400, path },
+    ]),
+    runReports(days, [
+      { dimensions: ["eventName"], metrics: ["eventCount"], orderBy: "eventCount", limit: 30, path },
+      { dimensions: ["linkUrl"], metrics: ["eventCount"], orderBy: "eventCount", limit: 15, path },
+      { dimensions: ["pageReferrer"], metrics: ["screenPageViews"], orderBy: "screenPageViews", limit: 10, path },
+      { dimensions: ["sessionDefaultChannelGroup"], metrics: ["sessions"], orderBy: "sessions", limit: 10, path },
+      { dimensions: ["deviceCategory"], metrics: ["activeUsers"], orderBy: "activeUsers", limit: 5, path },
+    ]),
+  ]);
+  return {
+    configured: true as const,
+    totals: totalsOf(totals),
+    series: dailySeries(days, daily),
+    events: named(events),
+    links: named(links),
+    referrers: named(referrers),
+    sources: named(sources),
+    devices: named(devices),
+  };
+}
 
 async function load(days: number) {
   const [[totals, daily, pages, events], [sources, devices]] = await Promise.all([
     runReports(days, [
-      { metrics: ["screenPageViews", "activeUsers", "sessions", "userEngagementDuration"] },
+      { metrics: TOTALS },
       { dimensions: ["date"], metrics: ["screenPageViews", "activeUsers"], limit: 400 },
       { dimensions: ["pagePath"], metrics: ["screenPageViews", "activeUsers", "userEngagementDuration"], orderBy: "screenPageViews", limit: 100 },
       // Actions taken on a shared list (joining, adding) still say something.
@@ -39,19 +86,10 @@ async function load(days: number) {
     ]),
   ]);
 
-  const [views = 0, users = 0, sessions = 0, engagement = 0] = totals[0]?.metrics ?? [];
-  const byDay = new Map(daily.map((r) => [r.dimensions[0], r.metrics]));
-  // Days without visitors are missing from Google's answer.
-  const series = Array.from({ length: days }, (_, i) => {
-    const date = new Date(Date.now() - (days - 1 - i) * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" });
-    const [dayViews = 0, dayUsers = 0] = byDay.get(date.replaceAll("-", "")) ?? [];
-    return { date, views: dayViews, users: dayUsers };
-  });
-
   return {
     configured: true as const,
-    totals: { views, users, sessions, secondsPerUser: users ? engagement / users : 0 },
-    series,
+    totals: totalsOf(totals),
+    series: dailySeries(days, daily),
     pages: pages.map((r) => ({
       path: r.dimensions[0],
       views: r.metrics[0],
@@ -71,11 +109,16 @@ statistics.get("/", async (c) => {
     return c.json({ ...setup, reason: "GA_PROPERTY_ID ontbreekt of is geen getal (niet de code die met G- begint)." });
   }
 
-  const hit = cache.get(days);
+  const path = c.req.query("path") ?? "";
+  if (path && (!path.startsWith("/") || path.length > 300)) throw new HTTPException(400, { message: "Ongeldige pagina" });
+
+  const key = `${days} ${path}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return c.json(hit.data as object);
   try {
-    const data = await load(days);
-    cache.set(days, { at: Date.now(), data });
+    const data = path ? await loadPage(days, path) : await load(days);
+    if (cache.size > 200) cache.clear();
+    cache.set(key, { at: Date.now(), data });
     return c.json(data);
   } catch (err) {
     console.error("[statistics]", err);
