@@ -62,6 +62,7 @@
           {{ translating ? "Vertalen…" : post.fr ? `Vertaal ontbrekende en gewijzigde (${outdatedKeys.length})` : "Maak Franse versie" }}
         </Button>
         <Button v-if="post.fr" variant="outline" :disabled="translating" @click="translate(true)">Alles opnieuw vertalen</Button>
+        <Button v-else variant="outline" :disabled="translating || !french.segments.length" @click="ensureFrench()">Zelf invullen</Button>
       </div>
       <p v-if="!french.segments.length" class="text-sm text-muted-foreground">Schrijf eerst de Nederlandse tekst.</p>
 
@@ -84,7 +85,8 @@
             <span class="whitespace-pre-wrap break-words">{{ s.source }}</span>
           </div>
           <div class="flex flex-col gap-1">
-            <textarea :value="post.fr.texts[s.key] ?? ''" rows="2" class="rounded-md border border-input bg-background px-3 py-2 text-sm" @input="editFrench(s, ($event.target as HTMLTextAreaElement).value)" />
+            <textarea :value="post.fr.texts[s.key] ?? ''" rows="2" placeholder="Franse tekst" class="rounded-md border border-input bg-background px-3 py-2 text-sm" @input="editFrench(s, ($event.target as HTMLTextAreaElement).value)" />
+            <button v-if="!post.fr.texts[s.key]" type="button" class="w-fit text-xs text-muted-foreground underline" @click="editFrench(s, s.source)">Nederlandse tekst overnemen</button>
             <span v-if="isStale(s.key)" class="flex gap-3 text-xs text-orange-600">
               Nederlands gewijzigd
               <button type="button" class="underline" @click="post.fr!.sources[s.key] = hashText(s.source)">Vertaling klopt nog</button>
@@ -265,6 +267,9 @@ async function save(changes: Partial<Post> = {}): Promise<boolean> {
     const result = await api<{ post: Post; purged: boolean }>(`/${id}`, "PUT", { post: next });
     adopt(result.post);
     notice.value = result.purged ? "Opgeslagen." : "Opgeslagen. De website toont de wijziging binnen enkele minuten.";
+    if (result.post.status === "published" && result.post.fr && result.post.fr.status !== "approved") {
+      notice.value += " Let op: de Franse versie staat nog niet online. Vink op het tabblad Français 'Nagekeken' aan en sla opnieuw op.";
+    }
     return true;
   } catch (err: any) {
     error.value = err.message;
@@ -312,7 +317,8 @@ const isStale = (key: string) => french.value.stale.some((s) => s.key === key);
 
 function ensureFrench() {
   post.value!.fr ??= { status: "draft", title: "", slug: "", excerpt: "", seoTitle: "", seoDescription: "", texts: {}, sources: {} };
-  return post.value!.fr;
+  // Read it back: the object just assigned is not reactive, the stored one is.
+  return post.value!.fr!;
 }
 
 async function translate(everything: boolean) {
@@ -331,7 +337,9 @@ async function translate(everything: boolean) {
     else fr.slug ||= slugify(fr.texts["post.title"] ?? "");
     notice.value = "Vertaald. Kijk de tekst na, vink 'Nagekeken' aan en sla op.";
   } catch (err: any) {
-    error.value = err.message;
+    // The fields open anyway, so a failed translation never blocks the French version.
+    ensureFrench();
+    error.value = `Automatisch vertalen lukt nu niet (${err.message}). Vul de Franse tekst hieronder zelf in, of probeer later opnieuw.`;
   } finally {
     translating.value = false;
   }
