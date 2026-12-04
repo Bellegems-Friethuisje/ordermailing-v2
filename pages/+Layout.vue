@@ -190,6 +190,7 @@ import {
   Film,
   LayoutGrid,
   Newspaper,
+  ChartColumn,
   Calendar,
   Sparkles,
   FileText,
@@ -348,6 +349,7 @@ const allNav = [
   { label: "Video Creator", url: "/video", icon: Film },
   { label: "Menubord", url: "/menuboard", icon: LayoutGrid },
   { label: "Actueel", url: "/actueel", icon: Newspaper },
+  { label: "Statistieken", url: "/statistics", icon: ChartColumn },
 ];
 
 const nav = computed(() => {

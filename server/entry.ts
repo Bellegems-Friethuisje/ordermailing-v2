@@ -17,6 +17,7 @@ import { menuboardRouter } from "./api/menuboard";
 import { actueelRouter } from "./api/actueel";
 import { actueelPublicRouter } from "./api/actueelPublic";
 import { cronRouter } from "./api/cron";
+import { statisticsRouter } from "./api/statistics";
 
 sentryServerConfig();
 
@@ -69,6 +70,7 @@ function startApp() {
   app.route("/api/actueel", actueelRouter);
   app.route("/api/public/actueel", actueelPublicRouter);
   app.route("/api/cron", cronRouter);
+  app.route("/api/statistics", statisticsRouter);
 
   apply(app, []);
 
