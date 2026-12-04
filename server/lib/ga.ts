@@ -13,15 +13,16 @@ const websiteOnly = { filter: { fieldName: "hostName", inListFilter: { values: W
 // Every shared order list has its own /bestelling/<id> address, which floods the figures.
 const noOrderLists = { notExpression: { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/bestelling/" } } } };
 
-let token: { value: string; expires: number } | null = null;
+const tokens = new Map<string, { value: string; expires: number }>();
 
-async function accessToken(): Promise<string> {
+export async function accessToken(scope = "https://www.googleapis.com/auth/analytics.readonly"): Promise<string> {
+  const token = tokens.get(scope);
   if (token && token.expires > Date.now() + 60_000) return token.value;
   const now = Math.floor(Date.now() / 1000);
   const encode = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
     iss: serviceAccountEmail(),
-    scope: "https://www.googleapis.com/auth/analytics.readonly",
+    scope,
     aud: "https://oauth2.googleapis.com/token",
     iat: now,
     exp: now + 3600,
@@ -36,8 +37,8 @@ async function accessToken(): Promise<string> {
   });
   if (!res.ok) throw new Error(`Google login failed (${res.status})`);
   const data = (await res.json()) as { access_token: string; expires_in: number };
-  token = { value: data.access_token, expires: Date.now() + data.expires_in * 1000 };
-  return token.value;
+  tokens.set(scope, { value: data.access_token, expires: Date.now() + data.expires_in * 1000 });
+  return data.access_token;
 }
 
 export class GaError extends Error {

@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { adminAuth } from "../firebase-admin";
 import { requireAdmin } from "../lib/roles";
 import { GaError, propertyId, runReports, serviceAccountEmail, type Row } from "../lib/ga";
+import { searchTerms } from "../lib/searchConsole";
 
 const statistics = new Hono<{ Variables: { uid: string } }>();
 
@@ -46,7 +47,7 @@ const named = (rows: Row[]) =>
 
 /** The details of one page. */
 async function loadPage(days: number, path: string) {
-  const [[totals, daily], [events, links, referrers, sources, devices]] = await Promise.all([
+  const [[totals, daily], [events, links, referrers, sources, devices], search] = await Promise.all([
     runReports(days, [
       { metrics: TOTALS, path },
       { dimensions: ["date"], metrics: ["screenPageViews", "activeUsers"], limit: 400, path },
@@ -58,6 +59,7 @@ async function loadPage(days: number, path: string) {
       { dimensions: ["sessionDefaultChannelGroup"], metrics: ["sessions"], orderBy: "sessions", limit: 10, path },
       { dimensions: ["deviceCategory"], metrics: ["activeUsers"], orderBy: "activeUsers", limit: 5, path },
     ]),
+    searchTerms(days, path),
   ]);
   return {
     configured: true as const,
@@ -68,6 +70,7 @@ async function loadPage(days: number, path: string) {
     referrers: named(referrers),
     sources: named(sources),
     devices: named(devices),
+    search,
   };
 }
 
@@ -118,7 +121,8 @@ statistics.get("/", async (c) => {
   try {
     const data = path ? await loadPage(days, path) : await load(days);
     if (cache.size > 200) cache.clear();
-    cache.set(key, { at: Date.now(), data });
+    // While Search Console is being set up, do not hold on to its "not yet" answer.
+    if (!("search" in data) || data.search.available) cache.set(key, { at: Date.now(), data });
     return c.json(data);
   } catch (err) {
     console.error("[statistics]", err);

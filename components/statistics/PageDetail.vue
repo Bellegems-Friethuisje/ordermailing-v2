@@ -19,6 +19,7 @@
           </div>
         </div>
         <DailyChart :series="data.series" />
+        <SearchTerms :search="data.search" />
         <div class="grid gap-3 sm:grid-cols-2">
           <StatList title="Wat mensen hier doen" :rows="data.events.filter((e: any) => !HIDDEN_EVENTS.has(e.name))" />
           <StatList title="Aangeklikte links en downloads" :rows="data.links" />
@@ -37,6 +38,7 @@ import { apiFetch } from "@/lib/apiFetch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import DailyChart from "./DailyChart.vue";
 import StatList from "./StatList.vue";
+import SearchTerms from "./SearchTerms.vue";
 import { duration, HIDDEN_EVENTS, number } from "./format";
 
 /** `path` is empty when the dialog is closed. */
