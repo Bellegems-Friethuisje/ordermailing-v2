@@ -33,32 +33,14 @@
         <SidebarGroup>
           <SidebarGroupLabel>Algemeen</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem v-for="item in nav" :key="item.label">
-                <SidebarMenuButton :tooltip="item.label" as-child>
-                  <a :href="item.url">
-                    <component :is="item.icon" />
-                    <span>{{ item.label }}</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
+            <NavMenu :items="nav" />
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <SidebarGroup>
+        <SidebarGroup v-if="beheerNav.length">
           <SidebarGroupLabel>Beheer</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem v-for="item in beheerNav" :key="item.label">
-                <SidebarMenuButton :tooltip="item.label" as-child>
-                  <a :href="item.url">
-                    <component :is="item.icon" />
-                    <span>{{ item.label }}</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
+            <NavMenu :items="beheerNav" />
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
@@ -212,6 +194,7 @@ const WHATS_NEW_ITEMS = [
   },
 ];
 import NotificationSettings from "@/components/NotificationSettings.vue";
+import NavMenu from "@/components/NavMenu.vue";
 import {
   Sidebar,
   SidebarContent,
