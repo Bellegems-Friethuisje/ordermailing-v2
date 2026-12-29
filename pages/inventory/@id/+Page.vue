@@ -25,6 +25,11 @@
             <Plus class="mr-2 size-4" />
             Product toevoegen
           </Button>
+          <Button variant="outline" :disabled="loading || exporting || items.length === 0" @click="exportExcel">
+            <Loader2 v-if="exporting" class="mr-2 size-4 animate-spin" />
+            <Download v-else class="mr-2 size-4" />
+            Excel
+          </Button>
           <Button variant="outline" :disabled="statusSaving || loading" @click="toggleStatus">
             <Loader2 v-if="statusSaving" class="mr-2 size-4 animate-spin" />
             <Lock v-else-if="isOpen" class="mr-2 size-4" />
@@ -434,6 +439,7 @@ import {
   Lock,
   LockOpen,
   Pencil,
+  Download,
   ChevronDown,
   Cloud,
   CloudOff,
@@ -498,6 +504,7 @@ const inventoryId = computed(() => (pageContext.routeParams as Record<string, st
 const { loading: authLoading } = useAuth();
 const loading = ref(true);
 const statusSaving = ref(false);
+const exporting = ref(false);
 
 const inventory = ref<InventoryDoc | null>(null);
 const {
@@ -661,6 +668,21 @@ function step(item: InventoryItem, delta: number) {
   setQuantity(item, Math.max(0, (Number(item.quantity) || 0) + delta));
   clearTimeout(stepTimer);
   stepTimer = setTimeout(() => blur(item), 4000);
+}
+
+async function exportExcel() {
+  if (!inventory.value) return;
+  exporting.value = true;
+  try {
+    // Include what was just typed and what the others counted.
+    await flush();
+    // Loaded on demand: the spreadsheet library is large and rarely needed.
+    const { downloadInventoryExcel } = await import("@/lib/inventoryExcel");
+    const countedOn = new Date(inventory.value.closedAt ?? Date.now());
+    downloadInventoryExcel(items.value, inventory.value.label, countedOn);
+  } finally {
+    exporting.value = false;
+  }
 }
 
 async function toggleStatus() {
