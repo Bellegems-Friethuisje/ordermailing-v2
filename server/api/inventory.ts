@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { adminAuth, db } from "../firebase-admin";
+import { leavePresence, touchPresence, type Presence, type PresenceFocus } from "../lib/inventoryPresence";
 
 const inventory = new Hono();
 
@@ -289,33 +290,82 @@ inventory.patch("/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// PUT /api/inventory/:id/items
-inventory.put("/:id/items", async (c) => {
-  const id = c.req.param("id");
-  const { items } = await c.req.json<{ items: InventoryItem[] }>();
+// POST /api/inventory/:id/sync
+// The one call a counting screen makes, about once a second: it applies the
+// fields this person changed, records where their cursor is, and returns what
+// the others did. Only changed fields are written, so two people counting at
+// once never overwrite each other's rows.
+interface ItemChange {
+  key: string;
+  quantity?: number;
+  priceAtCount?: number;
+  priceUnit?: string;
+}
 
-  const ref = db.collection("inventory_counts").doc(id);
-  const doc = await ref.get();
-  if (!doc.exists) throw new HTTPException(404, { message: "Not found" });
-  if (doc.data()?.status === "closed") {
-    throw new HTTPException(409, { message: "Deze telling is afgesloten en kan niet meer aangepast worden" });
+const nonNegative = (value: unknown) => Math.max(0, Number(value) || 0);
+
+function applyChange(item: InventoryItem, change: ItemChange): InventoryItem {
+  const next = { ...item, source: sourceOf(item) };
+  if (change.quantity !== undefined) next.quantity = nonNegative(change.quantity);
+  if (change.priceAtCount !== undefined) next.priceAtCount = nonNegative(change.priceAtCount);
+  if (change.priceUnit !== undefined) next.priceUnit = String(change.priceUnit);
+  next.totalValue = (next.quantity || 0) * (next.priceAtCount || 0);
+  return next;
+}
+
+inventory.post("/:id/sync", async (c) => {
+  const id = c.req.param("id");
+  const body = await c.req.json<{
+    sessionId: string;
+    rev?: number;
+    focus?: PresenceFocus | null;
+    changes?: ItemChange[];
+    leave?: boolean;
+  }>();
+  // The session id becomes a map key in Firestore, so keep it plain.
+  if (!/^[\w-]{8,64}$/.test(body.sessionId ?? "")) {
+    throw new HTTPException(400, { message: "sessionId is required" });
   }
 
-  // Totals are always recomputed here; whatever the client sent is ignored.
-  const enriched = items.map((item) => {
-    const quantity = Number(item.quantity) || 0;
-    const priceAtCount = Number(item.priceAtCount) || 0;
-    return {
-      ...item,
-      source: sourceOf(item),
-      quantity,
-      priceAtCount,
-      totalValue: quantity * priceAtCount,
-    };
-  });
+  const ref = db.collection("inventory_counts").doc(id);
+  const changes = new Map((body.changes ?? []).map((change) => [change.key, change]));
 
-  await ref.update({ items: enriched });
-  return c.json({ ok: true });
+  let data: FirebaseFirestore.DocumentData;
+  if (changes.size === 0) {
+    const doc = await ref.get();
+    if (!doc.exists) throw new HTTPException(404, { message: "Not found" });
+    data = doc.data()!;
+  } else {
+    data = await db.runTransaction(async (tx) => {
+      const doc = await tx.get(ref);
+      if (!doc.exists) throw new HTTPException(404, { message: "Not found" });
+      const current = doc.data()!;
+      // A closed count is final; the screen learns that from `status` below.
+      if (current.status === "closed") return current;
+      const items = ((current.items ?? []) as InventoryItem[]).map((item) => {
+        const change = changes.get(itemKey(item));
+        return change ? applyChange(item, change) : item;
+      });
+      const rev = (current.rev ?? 0) + 1;
+      tx.update(ref, { items, rev });
+      return { ...current, items, rev };
+    });
+  }
+
+  let presence: Partial<Presence> = { peers: [] };
+  if (body.leave) await leavePresence(id, body.sessionId);
+  else presence = await touchPresence(id, body.sessionId, c.get("uid"), body.focus ?? null);
+
+  const rev: number = data.rev ?? 0;
+  return c.json({
+    rev,
+    status: data.status as "open" | "closed",
+    ...presence,
+    // The full list only when it moved on since the screen last saw it.
+    ...(body.rev !== rev && {
+      items: ((data.items ?? []) as InventoryItem[]).map((item) => ({ ...item, source: sourceOf(item) })),
+    }),
+  });
 });
 
 // POST /api/inventory/:id/items/add
@@ -396,10 +446,21 @@ inventory.post("/:id/items/add", async (c) => {
     }
   });
 
-  const items = [...existing, ...added];
-  if (added.length > 0) await ref.update({ items });
+  // Re-read inside a transaction: others may have typed quantities (or added the
+  // same product) while the lookups above were running.
+  let appended = 0;
+  if (added.length > 0) {
+    appended = await db.runTransaction(async (tx) => {
+      const current = (await tx.get(ref)).data()!;
+      const items = (current.items ?? []) as InventoryItem[];
+      const keys = new Set(items.map(itemKey));
+      const fresh = added.filter((item) => !keys.has(itemKey(item)));
+      tx.update(ref, { items: [...items, ...fresh], rev: (current.rev ?? 0) + 1 });
+      return fresh.length;
+    });
+  }
 
-  return c.json({ ok: true, added: added.length, items });
+  return c.json({ ok: true, added: appended });
 });
 
 // DELETE /api/inventory/:id

@@ -31,12 +31,22 @@
             <LockOpen v-else class="mr-2 size-4" />
             {{ isOpen ? "Afsluiten" : "Heropenen" }}
           </Button>
-          <Button :disabled="saving || loading || !isOpen" @click="saveItems">
-            <Loader2 v-if="saving" class="mr-2 size-4 animate-spin" />
-            <Save v-else class="mr-2 size-4" />
-            Opslaan
-          </Button>
         </div>
+      </div>
+
+      <!-- Who else is here -->
+      <div v-if="peers.length > 0" class="-mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <span class="text-muted-foreground">Telt mee:</span>
+        <span v-for="peer in peers" :key="peer.sessionId" class="flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5">
+          <span
+            class="flex size-6 items-center justify-center rounded-full text-xs font-semibold text-white"
+            :class="PEER_COLORS[peer.color].bg"
+          >
+            {{ peer.name.charAt(0).toUpperCase() }}
+          </span>
+          {{ peer.name }}
+        </span>
+        <span v-if="me" class="text-muted-foreground">· jij bent {{ me.name }}</span>
       </div>
 
       <!-- Summary bar -->
@@ -105,6 +115,13 @@
               :class="{ '-rotate-90': collapsedGroups.has(group.key) }"
             />
             <span class="font-semibold">{{ group.supplierCompanyName }}</span>
+            <span
+              v-for="peer in groupPeers(group)"
+              :key="peer.sessionId"
+              class="size-2.5 rounded-full"
+              :class="PEER_COLORS[peer.color].bg"
+              :title="`${peer.name} is hier bezig`"
+            />
             <span class="text-sm text-muted-foreground">
               {{ group.items.length }} product{{ group.items.length !== 1 ? "en" : "" }}
             </span>
@@ -137,8 +154,8 @@
               <tr
                 v-for="item in group.items"
                 :key="itemKey(item)"
-                class="transition-colors hover:bg-muted/30"
-                :class="{ 'opacity-50': !matchesFilter(item) }"
+                class="transition-colors duration-500"
+                :class="[rowTint(item) || 'hover:bg-muted/30', { 'opacity-50': !matchesFilter(item) }]"
               >
                 <td class="px-4 py-2 font-medium">
                   <div class="flex items-center gap-2">
@@ -150,7 +167,18 @@
                 </td>
                 <td class="hidden px-4 py-2 text-muted-foreground sm:table-cell">{{ item.supplierProductName }}</td>
                 <td class="px-4 py-2 text-right">
-                  <div class="flex items-center justify-end gap-1">
+                  <div
+                    class="relative flex items-center justify-end gap-1 rounded-md"
+                    :class="outline(item, 'price')"
+                  >
+                    <span
+                      v-for="peer in editorsOf(item, 'price')"
+                      :key="peer.sessionId"
+                      class="pointer-events-none absolute -top-3.5 right-0 z-10 whitespace-nowrap rounded-t px-1 text-[10px] font-medium leading-3.5 text-white"
+                      :class="PEER_COLORS[peer.color].bg"
+                    >
+                      {{ peer.name }}
+                    </span>
                     <span v-if="item.priceAtCount > 0" class="tabular-nums text-muted-foreground">
                       {{ formatCurrency(item.priceAtCount)
                       }}<span class="text-xs">/{{ item.priceUnit ?? "stuk" }}</span>
@@ -166,41 +194,56 @@
                     <span v-if="item.priceAtCount === 0" class="text-xs text-amber-600 dark:text-amber-400">—</span>
                   </div>
                 </td>
-                <td class="px-2 py-1 text-right">
-                  <!-- Mobile: stepper -->
-                  <div class="flex items-center justify-end gap-1 sm:hidden">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      class="h-8 w-8 shrink-0"
-                      :disabled="!isOpen || item.quantity <= 0"
-                      @click="item.quantity = Math.max(0, item.quantity - 1)"
-                    >
-                      <Minus class="size-3" />
-                    </Button>
-                    <span class="w-8 text-center text-sm font-medium tabular-nums">{{ item.quantity }}</span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      class="h-8 w-8 shrink-0"
+                <td class="px-2 py-1.5 text-right">
+                  <div class="relative ml-auto w-fit rounded-md" :class="outline(item, 'quantity')">
+                    <!-- Name tags of the others in this field -->
+                    <div class="pointer-events-none absolute -top-3.5 right-0 z-10 flex gap-0.5">
+                      <span
+                        v-for="peer in editorsOf(item, 'quantity')"
+                        :key="peer.sessionId"
+                        class="whitespace-nowrap rounded-t px-1 text-[10px] font-medium leading-3.5 text-white"
+                        :class="PEER_COLORS[peer.color].bg"
+                      >
+                        {{ peer.name }}
+                      </span>
+                    </div>
+                    <!-- Mobile: stepper -->
+                    <div class="flex items-center justify-end gap-1 sm:hidden">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        class="h-8 w-8 shrink-0"
+                        :disabled="!isOpen || item.quantity <= 0"
+                        @click="step(item, -1)"
+                      >
+                        <Minus class="size-3" />
+                      </Button>
+                      <span class="w-8 text-center text-sm font-medium tabular-nums">{{ item.quantity || 0 }}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        class="h-8 w-8 shrink-0"
+                        :disabled="!isOpen"
+                        @click="step(item, 1)"
+                      >
+                        <Plus class="size-3" />
+                      </Button>
+                    </div>
+                    <!-- Desktop: number input -->
+                    <Input
+                      :model-value="item.quantity"
+                      type="number"
+                      min="0"
+                      step="1"
+                      class="hidden h-8 w-24 text-right tabular-nums sm:block"
                       :disabled="!isOpen"
-                      @click="item.quantity++"
-                    >
-                      <Plus class="size-3" />
-                    </Button>
+                      @update:model-value="(v: string | number) => setQuantity(item, v)"
+                      @focus="onFocus($event, item)"
+                      @blur="blur(item)"
+                    />
                   </div>
-                  <!-- Desktop: number input -->
-                  <Input
-                    v-model.number="item.quantity"
-                    type="number"
-                    min="0"
-                    step="1"
-                    class="hidden h-8 w-24 text-right tabular-nums sm:block"
-                    :disabled="!isOpen"
-                    @focus="($event.target as HTMLInputElement).select()"
-                  />
                 </td>
                 <td class="hidden px-4 py-2 text-right font-medium tabular-nums sm:table-cell">
                   {{
@@ -220,32 +263,33 @@
         Geen producten gevonden.
       </div>
 
-      <!-- Save bar at bottom -->
+      <!-- Status bar: everything saves and syncs by itself -->
       <div v-if="isOpen" class="sticky bottom-4 flex justify-end">
-        <div class="flex items-center gap-3 rounded-xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur">
-          <div class="flex items-center gap-1.5 text-xs">
-            <Loader2 v-if="saveStatus === 'saving'" class="size-3.5 shrink-0 animate-spin text-muted-foreground" />
-            <CloudOff v-else-if="saveStatus === 'offline'" class="size-3.5 shrink-0 text-amber-500" />
-            <Cloud v-else-if="saveStatus === 'saved'" class="size-3.5 shrink-0 text-green-500" />
-            <span v-if="saveStatus === 'saving'" class="text-muted-foreground">Opslaan…</span>
-            <span v-else-if="saveStatus === 'offline'" class="text-amber-500">Offline</span>
-            <span v-else-if="saveStatus === 'saved'" class="text-green-500">Opgeslagen</span>
-            <span v-else class="text-sm text-muted-foreground">
-              Totaal: <strong class="text-foreground">{{ formatCurrency(totalValue) }}</strong>
-            </span>
-          </div>
-          <Button :disabled="saving" @click="saveItems">
-            <Loader2 v-if="saving" class="mr-2 size-4 animate-spin" />
-            <Save v-else class="mr-2 size-4" />
-            Opslaan
-          </Button>
+        <div class="flex items-center gap-4 rounded-xl border bg-background/95 px-4 py-3 text-xs shadow-lg backdrop-blur">
+          <span class="text-sm text-muted-foreground">
+            Totaal: <strong class="text-foreground">{{ formatCurrency(totalValue) }}</strong>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <template v-if="saveState === 'saving'">
+              <Loader2 class="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+              <span class="text-muted-foreground">Opslaan…</span>
+            </template>
+            <template v-else-if="saveState === 'offline'">
+              <CloudOff class="size-3.5 shrink-0 text-amber-500" />
+              <span class="text-amber-500">Offline, opnieuw proberen…</span>
+            </template>
+            <template v-else>
+              <Cloud class="size-3.5 shrink-0 text-green-500" />
+              <span class="text-green-500">{{ saveState === "saved" ? "Opgeslagen" : "Live" }}</span>
+            </template>
+          </span>
         </div>
       </div>
     </div>
   </TopLoader>
 
   <!-- Edit price dialog -->
-  <Dialog v-model:open="priceEditOpen">
+  <Dialog :open="priceEditOpen" @update:open="(v: boolean) => (v ? null : closePriceEdit())">
     <DialogContent class="sm:max-w-xs">
       <DialogHeader>
         <DialogTitle>Prijs aanpassen</DialogTitle>
@@ -277,7 +321,7 @@
         </div>
       </div>
       <DialogFooter>
-        <Button variant="outline" @click="priceEditOpen = false">Annuleren</Button>
+        <Button variant="outline" @click="closePriceEdit">Annuleren</Button>
         <Button @click="applyPriceEdit">Opslaan</Button>
       </DialogFooter>
     </DialogContent>
@@ -382,14 +426,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, reactive, computed, watch } from "vue";
 import { usePageContext } from "vike-vue/usePageContext";
 import {
   Search,
   Loader2,
   Lock,
   LockOpen,
-  Save,
   Pencil,
   ChevronDown,
   Cloud,
@@ -412,20 +455,14 @@ import {
 } from "@/components/ui/dialog";
 import { apiFetch } from "@/lib/apiFetch";
 import { useAuth } from "@/lib/useAuth";
-
-interface InventoryItem {
-  // Absent on counts made before non-orderable products existed.
-  source?: "supplier" | "standalone";
-  productId: string;
-  supplierId: string | null;
-  supplierCompanyName: string;
-  internalName: string;
-  supplierProductName: string;
-  quantity: number;
-  priceAtCount: number;
-  priceUnit: string;
-  totalValue: number;
-}
+import {
+  itemKey,
+  PEER_COLORS,
+  useLiveInventory,
+  type Field,
+  type InventoryItem,
+  type Peer,
+} from "@/lib/useLiveInventory";
 
 interface InventoryDoc {
   id: string;
@@ -460,17 +497,30 @@ const inventoryId = computed(() => (pageContext.routeParams as Record<string, st
 
 const { loading: authLoading } = useAuth();
 const loading = ref(true);
-const saveStatus = ref<"idle" | "saving" | "saved" | "offline">("idle");
-const saving = computed(() => saveStatus.value === "saving");
 const statusSaving = ref(false);
-const loaded = ref(false);
-
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-let savedTimer: ReturnType<typeof setTimeout> | null = null;
 
 const inventory = ref<InventoryDoc | null>(null);
-const items = ref<InventoryItem[]>([]);
+const {
+  items,
+  status,
+  peers,
+  me,
+  editors,
+  flashes,
+  saveState,
+  myFocus,
+  start,
+  flush,
+  setQuantity,
+  setPrice,
+  focus,
+  blur,
+} = useLiveInventory(() => inventoryId.value);
 const isOpen = computed(() => inventory.value?.status === "open");
+// Somebody else can close or reopen the count while this screen is up.
+watch(status, (next) => {
+  if (next && inventory.value) inventory.value.status = next;
+});
 
 const searchQuery = ref("");
 const filterMode = ref<"all" | "counted" | "empty" | "noprice">("all");
@@ -500,17 +550,16 @@ watch(
 
 async function fetchInventory() {
   loading.value = true;
-  loaded.value = false;
   try {
     const res = await apiFetch(`/api/inventory/${inventoryId.value}`);
-    const data = (await res.json()) as InventoryDoc;
-    inventory.value = data;
-    items.value = (data.items ?? []).map((i) => ({ ...i }));
+    if (!res.ok) throw new Error(`Failed to load count: ${res.status}`);
+    inventory.value = (await res.json()) as InventoryDoc;
+    items.value = (inventory.value.items ?? []).map((i) => ({ ...i }));
+    void start();
   } catch {
     inventory.value = null;
   } finally {
     loading.value = false;
-    loaded.value = true;
   }
 }
 
@@ -518,10 +567,6 @@ async function fetchInventory() {
 const totalValue = computed(() => items.value.reduce((s, i) => s + i.quantity * i.priceAtCount, 0));
 const countedCount = computed(() => items.value.filter((i) => i.quantity > 0).length);
 const noPriceCount = computed(() => items.value.filter((i) => i.priceAtCount === 0).length);
-
-function itemKey(item: InventoryItem): string {
-  return `${item.source ?? "supplier"}:${item.productId}`;
-}
 
 function groupKey(item: InventoryItem): string {
   return item.source === "standalone" ? STANDALONE_KEY : (item.supplierId ?? "");
@@ -565,7 +610,10 @@ const filteredGroups = computed<SupplierGroup[]>(() => {
   return supplierGroups.value
     .map((group) => ({
       ...group,
-      items: group.items.filter((i) => matchesSearch(i) && (filterMode.value === "all" || matchesFilter(i))),
+      items: group.items.filter(
+        // The row being typed in stays put, even once it stops matching the filter.
+        (i) => matchesSearch(i) && (matchesFilter(i) || itemKey(i) === myFocus.value?.key),
+      ),
     }))
     .filter((g) => g.items.length > 0);
 });
@@ -579,65 +627,48 @@ function toggleGroup(key: string) {
   }
 }
 
-async function saveItems() {
-  if (saveStatus.value === "saving") return;
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-    debounceTimer = null;
-  }
-  saveStatus.value = "saving";
-  try {
-    await apiFetch(`/api/inventory/${inventoryId.value}/items`, {
-      method: "PUT",
-      body: JSON.stringify({ items: items.value }),
-    });
-    saveStatus.value = "saved";
-    if (savedTimer) clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => {
-      saveStatus.value = "idle";
-    }, 3000);
-  } catch {
-    saveStatus.value = navigator.onLine ? "idle" : "offline";
-  }
+// ─── Others editing ───────────────────────────────────────────────────────────
+function editorsOf(item: InventoryItem, field: Field): Peer[] {
+  return (editors.value.get(itemKey(item)) ?? []).filter((p) => p.focus?.field === field);
 }
 
-function scheduleAutoSave() {
-  if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => {
-    debounceTimer = null;
-    saveItems();
-  }, 2_000);
+function outline(item: InventoryItem, field: Field): string {
+  const [first] = editorsOf(item, field);
+  return first ? `ring-2 ${PEER_COLORS[first.color].ring}` : "";
 }
 
-watch(
-  items,
-  () => {
-    if (!loaded.value || !isOpen.value) return;
-    scheduleAutoSave();
-  },
-  { deep: true },
-);
+function rowTint(item: InventoryItem): string {
+  const color = flashes.value.get(itemKey(item));
+  if (color === undefined) return "";
+  return color < 0 ? "bg-primary/10" : PEER_COLORS[color].tint;
+}
 
-onMounted(() => {
-  window.addEventListener("online", () => {
-    if (saveStatus.value === "offline") saveItems();
-  });
-  window.addEventListener("offline", () => {
-    if (saveStatus.value !== "idle") saveStatus.value = "offline";
-  });
-});
+function groupPeers(group: SupplierGroup): Peer[] {
+  const keys = new Set(group.items.map(itemKey));
+  return peers.value.filter((p) => p.focus && keys.has(p.focus.key));
+}
 
-onUnmounted(() => {
-  if (debounceTimer) clearTimeout(debounceTimer);
-  if (savedTimer) clearTimeout(savedTimer);
-});
+// ─── Editing ──────────────────────────────────────────────────────────────────
+function onFocus(event: Event, item: InventoryItem) {
+  (event.target as HTMLInputElement).select();
+  focus(item, "quantity");
+}
+
+// A stepper has no focus to lose, so its outline fades a few seconds after the last tap.
+let stepTimer: ReturnType<typeof setTimeout> | undefined;
+function step(item: InventoryItem, delta: number) {
+  focus(item, "quantity");
+  setQuantity(item, Math.max(0, (Number(item.quantity) || 0) + delta));
+  clearTimeout(stepTimer);
+  stepTimer = setTimeout(() => blur(item), 4000);
+}
 
 async function toggleStatus() {
   if (!inventory.value) return;
   statusSaving.value = true;
   try {
     // Save while it is still open — a closed count refuses item writes.
-    if (isOpen.value) await saveItems();
+    if (isOpen.value) await flush();
     const newStatus = isOpen.value ? "closed" : "open";
     await apiFetch(`/api/inventory/${inventoryId.value}`, {
       method: "PATCH",
@@ -654,13 +685,18 @@ function openPriceEdit(item: InventoryItem) {
   priceEditValue.value = item.priceAtCount;
   priceEditUnit.value = item.priceUnit ?? "stuk";
   priceEditOpen.value = true;
+  focus(item, "price");
 }
 
 function applyPriceEdit() {
   if (!priceEditItem.value) return;
-  priceEditItem.value.priceAtCount = priceEditValue.value ?? 0;
-  priceEditItem.value.priceUnit = priceEditUnit.value;
+  setPrice(priceEditItem.value, priceEditValue.value, priceEditUnit.value);
+  closePriceEdit();
+}
+
+function closePriceEdit() {
   priceEditOpen.value = false;
+  if (priceEditItem.value) blur(priceEditItem.value);
 }
 
 // ─── Adding products mid-count ────────────────────────────────────────────────
@@ -730,9 +766,6 @@ async function addProducts() {
 
     if (productIds.length === 0) return;
 
-    // Flush pending edits first: /items/add rewrites items[] from what is stored.
-    await saveItems();
-
     const res = await apiFetch(`/api/inventory/${inventoryId.value}/items/add`, {
       method: "POST",
       body: JSON.stringify({ items: productIds.map((productId) => ({ source: "standalone", productId })) }),
@@ -743,8 +776,7 @@ async function addProducts() {
       return;
     }
 
-    const { items: updated } = (await res.json()) as { items: InventoryItem[] };
-    items.value = updated.map((i) => ({ ...i }));
+    await flush();
     addOpen.value = false;
   } finally {
     adding.value = false;
