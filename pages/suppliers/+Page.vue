@@ -591,6 +591,9 @@ const PRICE_UNITS = [
   { value: "emmer", label: "emmer" },
   { value: "liter", label: "liter" },
   { value: "rol", label: "rol" },
+  { value: "zak", label: "zak" },
+  { value: "blik", label: "blik" },
+  { value: "pot", label: "pot" },
 ];
 
 /** € 12,50 — or an em dash when the product has no price yet. */

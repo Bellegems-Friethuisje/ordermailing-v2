@@ -226,7 +226,7 @@ interface StandaloneProduct {
   displayOrder: number;
 }
 
-const PRICE_UNITS = ["stuk", "kg", "doos", "pakket", "emmer", "liter", "rol", "meter"];
+const PRICE_UNITS = ["stuk", "kg", "doos", "pakket", "emmer", "liter", "rol", "zak", "blik", "pot"];
 const SUGGESTED_CATEGORIES = ["Verpakking", "Schoonmaak", "Drank", "Gas & olie", "Materiaal", "Overige"];
 
 const { loading: authLoading } = useAuth();
