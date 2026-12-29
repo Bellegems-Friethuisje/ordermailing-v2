@@ -142,16 +142,16 @@
         </div>
 
         <!-- Products table -->
-        <div v-show="!collapsedGroups.has(group.key)" class="overflow-x-auto">
+        <div v-show="!collapsedGroups.has(group.key)">
           <table class="w-full text-sm">
             <thead class="border-b bg-background">
               <tr>
-                <th class="px-4 py-2 text-left font-medium text-muted-foreground">Ons naam</th>
+                <th class="px-2 py-2 text-left font-medium text-muted-foreground sm:px-4">Ons naam</th>
                 <th class="hidden px-4 py-2 text-left font-medium text-muted-foreground sm:table-cell">
                   {{ group.isStandalone ? "Categorie" : "Leveranciernaam" }}
                 </th>
-                <th class="w-28 px-4 py-2 text-right font-medium text-muted-foreground">Prijs</th>
-                <th class="w-28 px-4 py-2 text-right font-medium text-muted-foreground">Aantal</th>
+                <th class="px-2 py-2 text-right font-medium text-muted-foreground sm:w-28 sm:px-4">Prijs</th>
+                <th class="px-2 py-2 text-right font-medium text-muted-foreground sm:w-28 sm:px-4">Aantal</th>
                 <th class="hidden w-28 px-4 py-2 text-right font-medium text-muted-foreground sm:table-cell">Totaal</th>
               </tr>
             </thead>
@@ -162,7 +162,7 @@
                 class="transition-colors duration-500"
                 :class="[rowTint(item) || 'hover:bg-muted/30', { 'opacity-50': !matchesFilter(item) }]"
               >
-                <td class="px-4 py-2 font-medium">
+                <td class="break-words px-2 py-2 font-medium [overflow-wrap:anywhere] sm:px-4">
                   <div class="flex items-center gap-2">
                     <span>{{ item.internalName }}</span>
                     <Badge v-if="item.source === 'standalone'" variant="secondary" class="shrink-0 font-normal">
@@ -171,7 +171,7 @@
                   </div>
                 </td>
                 <td class="hidden px-4 py-2 text-muted-foreground sm:table-cell">{{ item.supplierProductName }}</td>
-                <td class="px-4 py-2 text-right">
+                <td class="px-2 py-2 text-right sm:px-4">
                   <div
                     class="relative flex items-center justify-end gap-1 rounded-md"
                     :class="outline(item, 'price')"
