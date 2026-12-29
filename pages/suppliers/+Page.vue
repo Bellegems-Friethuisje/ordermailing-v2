@@ -594,6 +594,7 @@ const PRICE_UNITS = [
   { value: "zak", label: "zak" },
   { value: "blik", label: "blik" },
   { value: "pot", label: "pot" },
+  { value: "fles", label: "fles" },
 ];
 
 /** € 12,50 — or an em dash when the product has no price yet. */

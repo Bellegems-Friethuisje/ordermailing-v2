@@ -496,7 +496,7 @@ interface SupplierGroup {
 }
 
 const STANDALONE_KEY = "__standalone__";
-const PRICE_UNITS = ["stuk", "kg", "doos", "pakket", "emmer", "liter", "rol", "zak", "blik", "pot"];
+const PRICE_UNITS = ["stuk", "kg", "doos", "pakket", "emmer", "liter", "rol", "zak", "blik", "pot", "fles"];
 
 const pageContext = usePageContext();
 const inventoryId = computed(() => (pageContext.routeParams as Record<string, string>)?.id);
