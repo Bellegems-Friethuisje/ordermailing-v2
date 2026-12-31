@@ -212,26 +212,46 @@
                         {{ peer.name }}
                       </span>
                     </div>
-                    <!-- Mobile: stepper -->
-                    <div class="flex items-center justify-end gap-1 sm:hidden">
+                    <!-- Mobile: stepper (hold to keep counting, tap the number to type it) -->
+                    <div class="flex select-none items-center justify-end gap-1 sm:hidden">
                       <Button
                         type="button"
                         variant="outline"
                         size="icon"
-                        class="h-8 w-8 shrink-0"
+                        class="h-8 w-8 shrink-0 touch-manipulation [-webkit-touch-callout:none]"
+                        :aria-label="`Eén minder: ${item.internalName}`"
                         :disabled="!isOpen || item.quantity <= 0"
-                        @click="step(item, -1)"
+                        @pointerdown="startHold($event, item, -1)"
+                        @pointerup="stopHold"
+                        @pointerleave="stopHold"
+                        @pointercancel="stopHold"
+                        @click="tapStep(item, -1)"
+                        @contextmenu.prevent
                       >
                         <Minus class="size-3" />
                       </Button>
-                      <span class="w-8 text-center text-sm font-medium tabular-nums">{{ item.quantity || 0 }}</span>
+                      <button
+                        type="button"
+                        class="h-8 min-w-10 rounded-md px-1 text-center text-sm font-medium tabular-nums underline decoration-muted-foreground/50 decoration-dotted underline-offset-4 hover:bg-muted disabled:no-underline"
+                        :aria-label="`Aantal invullen: ${item.internalName}`"
+                        :disabled="!isOpen"
+                        @click="openAmount(item)"
+                      >
+                        {{ item.quantity || 0 }}
+                      </button>
                       <Button
                         type="button"
                         variant="outline"
                         size="icon"
-                        class="h-8 w-8 shrink-0"
+                        class="h-8 w-8 shrink-0 touch-manipulation [-webkit-touch-callout:none]"
+                        :aria-label="`Eén meer: ${item.internalName}`"
                         :disabled="!isOpen"
-                        @click="step(item, 1)"
+                        @pointerdown="startHold($event, item, 1)"
+                        @pointerup="stopHold"
+                        @pointerleave="stopHold"
+                        @pointercancel="stopHold"
+                        @click="tapStep(item, 1)"
+                        @contextmenu.prevent
                       >
                         <Plus class="size-3" />
                       </Button>
@@ -329,6 +349,33 @@
         <Button variant="outline" @click="closePriceEdit">Annuleren</Button>
         <Button @click="applyPriceEdit">Opslaan</Button>
       </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <!-- Type an amount (opened by tapping the number on a phone) -->
+  <Dialog :open="amountItem !== null" @update:open="(v: boolean) => (v ? null : closeAmount())">
+    <DialogContent class="top-[30%] sm:max-w-xs">
+      <DialogHeader>
+        <DialogTitle>Aantal invullen</DialogTitle>
+        <DialogDescription>{{ amountItem?.internalName }} ({{ amountItem?.priceUnit ?? "stuk" }})</DialogDescription>
+      </DialogHeader>
+      <form class="flex flex-col gap-4" @submit.prevent="applyAmount">
+        <Input
+          v-model="amountValue"
+          type="number"
+          inputmode="decimal"
+          min="0"
+          step="any"
+          placeholder="0"
+          class="h-12 text-center text-2xl tabular-nums md:text-2xl"
+          autofocus
+          @focus="($event.target as HTMLInputElement).select()"
+        />
+        <DialogFooter>
+          <Button type="button" variant="outline" @click="closeAmount">Annuleren</Button>
+          <Button type="submit">Opslaan</Button>
+        </DialogFooter>
+      </form>
     </DialogContent>
   </Dialog>
 
@@ -431,7 +478,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from "vue";
+import { ref, reactive, computed, watch, onUnmounted } from "vue";
 import { usePageContext } from "vike-vue/usePageContext";
 import {
   Search,
@@ -668,6 +715,66 @@ function step(item: InventoryItem, delta: number) {
   setQuantity(item, Math.max(0, (Number(item.quantity) || 0) + delta));
   clearTimeout(stepTimer);
   stepTimer = setTimeout(() => blur(item), 4000);
+}
+
+// ─── Press and hold ───────────────────────────────────────────────────────────
+// A tap counts once (on release, so that scrolling past a button changes
+// nothing). Keeping it pressed repeats, faster the longer it is held.
+const HOLD_DELAY_MS = 400;
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+let held = false;
+
+function startHold(event: PointerEvent, item: InventoryItem, delta: number) {
+  if (event.button !== 0) return;
+  stopHold();
+  held = false;
+  let repeats = 0;
+  const repeat = () => {
+    // Stop at zero: the button is disabled there and would never report release.
+    if (!isOpen.value || (delta < 0 && !(Number(item.quantity) > 0))) return;
+    held = true;
+    step(item, delta);
+    repeats++;
+    holdTimer = setTimeout(repeat, repeats < 10 ? 120 : 50);
+  };
+  holdTimer = setTimeout(repeat, HOLD_DELAY_MS);
+}
+
+function stopHold() {
+  clearTimeout(holdTimer);
+}
+
+function tapStep(item: InventoryItem, delta: number) {
+  // The click that ends a hold has already been counted.
+  if (held) held = false;
+  else step(item, delta);
+}
+
+onUnmounted(() => {
+  stopHold();
+  clearTimeout(stepTimer);
+});
+
+// ─── Typing an amount ─────────────────────────────────────────────────────────
+const amountItem = ref<InventoryItem | null>(null);
+const amountValue = ref<string | number>("");
+
+function openAmount(item: InventoryItem) {
+  clearTimeout(stepTimer);
+  amountItem.value = item;
+  amountValue.value = Number(item.quantity) || "";
+  focus(item, "quantity");
+}
+
+function applyAmount() {
+  if (!amountItem.value) return;
+  setQuantity(amountItem.value, Math.max(0, Number(amountValue.value) || 0));
+  closeAmount();
+}
+
+function closeAmount() {
+  if (amountItem.value) blur(amountItem.value);
+  amountItem.value = null;
 }
 
 async function exportExcel() {
