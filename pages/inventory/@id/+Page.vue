@@ -143,15 +143,15 @@
 
         <!-- Products table -->
         <div v-show="!collapsedGroups.has(group.key)">
-          <table class="w-full text-sm">
+          <table class="w-full table-fixed text-sm">
             <thead class="border-b bg-background">
               <tr>
                 <th class="px-2 py-2 text-left font-medium text-muted-foreground sm:px-4">Ons naam</th>
                 <th class="hidden px-4 py-2 text-left font-medium text-muted-foreground sm:table-cell">
                   {{ group.isStandalone ? "Categorie" : "Leveranciernaam" }}
                 </th>
-                <th class="px-2 py-2 text-right font-medium text-muted-foreground sm:w-28 sm:px-4">Prijs</th>
-                <th class="px-2 py-2 text-right font-medium text-muted-foreground sm:w-28 sm:px-4">Aantal</th>
+                <th class="hidden w-28 px-4 py-2 text-right font-medium text-muted-foreground sm:table-cell">Prijs</th>
+                <th class="w-[8.5rem] px-2 py-2 text-right font-medium text-muted-foreground sm:w-32 sm:px-4">Aantal</th>
                 <th class="hidden w-28 px-4 py-2 text-right font-medium text-muted-foreground sm:table-cell">Totaal</th>
               </tr>
             </thead>
@@ -163,15 +163,32 @@
                 :class="[rowTint(item) || 'hover:bg-muted/30', { 'opacity-50': !matchesFilter(item) }]"
               >
                 <td class="break-words px-2 py-2 font-medium [overflow-wrap:anywhere] sm:px-4">
-                  <div class="flex items-center gap-2">
-                    <span>{{ item.internalName }}</span>
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="min-w-0">{{ item.internalName }}</span>
                     <Badge v-if="item.source === 'standalone'" variant="secondary" class="shrink-0 font-normal">
                       Overig
                     </Badge>
                   </div>
+                  <!-- Phone: price under the name, tap to change it -->
+                  <button
+                    type="button"
+                    class="mt-0.5 flex items-center gap-1 rounded text-xs font-normal tabular-nums sm:hidden"
+                    :class="[
+                      outline(item, 'price'),
+                      item.priceAtCount > 0 ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-400',
+                    ]"
+                    :disabled="!isOpen"
+                    @click="openPriceEdit(item)"
+                  >
+                    <template v-if="item.priceAtCount > 0">
+                      {{ formatCurrency(item.priceAtCount) }}/{{ item.priceUnit ?? "stuk" }}
+                    </template>
+                    <template v-else>Geen prijs</template>
+                    <Pencil v-if="isOpen" class="size-3" />
+                  </button>
                 </td>
                 <td class="hidden px-4 py-2 text-muted-foreground sm:table-cell">{{ item.supplierProductName }}</td>
-                <td class="px-2 py-2 text-right sm:px-4">
+                <td class="hidden px-4 py-2 text-right sm:table-cell">
                   <div
                     class="relative flex items-center justify-end gap-1 rounded-md"
                     :class="outline(item, 'price')"
@@ -186,7 +203,7 @@
                     </span>
                     <span v-if="item.priceAtCount > 0" class="tabular-nums text-muted-foreground">
                       {{ formatCurrency(item.priceAtCount)
-                      }}<span class="text-xs">/{{ item.priceUnit ?? "stuk" }}</span>
+                      }}<span class="block text-xs sm:inline">/{{ item.priceUnit ?? "stuk" }}</span>
                     </span>
                     <button
                       v-if="isOpen"
